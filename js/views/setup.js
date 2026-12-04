@@ -71,6 +71,7 @@ export function settingsView(root, rerender, { version, checkUpdate, restartSetu
       h("button.btn.wide", { onclick: () => D.sync() }, "Aggiorna adesso")),
     semaforiCard(),
     securityCard(rerender),
+    asyncCard(() => import("./prova.js").then((m) => m.provaCard(rerender))),
     otherCard(rerender),
     h("div.card", {}, h("div.card-title", {}, "Collegamento"),
       row("Nome di questo telefono", D.settings.device, h("button.btn.small-btn", { onclick: () => editName(rerender) }, "Cambia")),
@@ -217,6 +218,13 @@ function securityCard(rerender) {
     on ? h("label.field", {}, h("span", {}, "Quando torni nell'app, chiedi Face ID"), sel) : null,
     toggle, msg);
   return card;
+}
+
+/** Scheda che si prepara da sola (legge IndexedDB): al suo posto un segnaposto finché non è pronta. */
+function asyncCard(make) {
+  const box = h("div");
+  make().then((c) => box.replaceWith(c), () => box.remove());
+  return box;
 }
 
 /** Errore di collegamento: se il foglio non risponde, pulsante per aprire l'indirizzo dello script in Safari. */

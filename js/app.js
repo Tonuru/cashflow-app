@@ -13,7 +13,7 @@ import { notices } from "./views/mensile.js";
 import { noticesFunzioni } from "./views/funzioni.js";
 import { semaforiDots } from "./semafori.js";
 
-export const APP_VERSION = "1.25.1";
+export const APP_VERSION = "1.26.0";
 
 const TABS = [
   { id: "home", label: "Home", icon: "🏠" },
@@ -137,6 +137,10 @@ function start() {
   render();
   D.sync().then(startupNotice);
   wire();
+  // sincronizzazione nuova in prova: caricata a parte, così un suo problema non ferma mai l'app
+  import("./views/prova.js").then((Prova) => Prova.avvio(() => {
+    if (tab === "impostazioni" && !document.querySelector(".sheet-wrap")) render();
+  })).catch(() => {});
 }
 
 /** All'apertura: dice se è tutto aggiornato o cosa non è ancora stato scritto negli Excel. */

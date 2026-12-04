@@ -573,3 +573,11 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .iv-yr { display: flex; gap: 6px; } .iv-yr .btn { padding: 2px 12px; font-size: 16px; }
 .stru-h { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--muted);
   margin: 10px 0 2px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+/* sincronizzazione nuova in prova (Impostazioni) */
+.info-dot { border: 0; background: none; color: var(--muted, #8a94a3); font-size: 15px; padding: 0 4px; vertical-align: 1px; cursor: pointer; }
+.parole { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+.parole span { text-align: center; font-weight: 800; font-size: 20px; padding: 12px 6px; border-radius: 12px; background: var(--track); letter-spacing: .5px; }
+.qr-video { width: 100%; border-radius: 12px; margin: 8px 0; background: #000; }
+input.pin { letter-spacing: 8px; text-align: center; font-size: 22px; margin-bottom: 8px; }
+input.code1 { letter-spacing: 2px; text-align: center; font-size: 20px; text-transform: uppercase; }
+label.check { display: flex; align-items: center; gap: 8px; margin: 8px 0 12px; }

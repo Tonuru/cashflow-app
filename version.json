@@ -1,1 +1,1 @@
-{"version": "1.25.1", "notes": "Gli elenchi che scorrono dentro un pannello (categorie dell'aggiunta veloce) arrivati in fondo non fanno più scorrere la pagina."}
+{"version": "1.26.0", "notes": "Impostazioni: «Sincronizzazione nuova (in prova)», spenta di base. Accesa e collegata dal PC con il QR, le voci vanno anche al server nuovo, cifrate; si sblocca con Face ID o con un PIN."}

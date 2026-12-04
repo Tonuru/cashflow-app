@@ -406,11 +406,14 @@ export const comuneCategorie = (y) => withPendingCats("comune", latest("comune",
 
 // ---------------------------------------------------------------- scrittura (va in coda, poi al PC)
 function qid() { return "q" + M.newId() + M.newId(); }
+/** Chi vuole sapere di ogni voce messa in coda (la sincronizzazione nuova in prova). */
+export const whenQueued = new Set();
 function enqueue(op) {
   op.qid = qid();
   op.t = Date.now();
   queue.push(op);
   save(K_QUEUE, queue);
+  for (const f of whenQueued) { try { f({ ...op }); } catch { /* la coda del foglio non si ferma mai */ } }
   emit("data");
   sync();
 }
