@@ -9,7 +9,12 @@ export function wizard(root, done) {
   const code = h("textarea.code", { rows: 4, placeholder: "CF1.…", autocapitalize: "off", autocorrect: "off", spellcheck: false });
   const dev = h("input", { type: "text", value: D.settings.device || "", placeholder: "es. IphoneMichele" });
   const err = h("div.form-err");
-  const go = h("button.btn.primary.wide.big", {}, "Collega");
+  const go = h("button.btn.wide", {}, "Collega con il codice");
+  let partito = false;
+  const avvia = () => { if (!partito) { partito = true; done(); } };
+  const qr = h("button.btn.primary.wide.big", { onclick: () => import("./prova.js")
+    .then((m) => m.qrDalPcSheet({ collegato: avvia, subito: true }))
+    .catch((e) => { err.textContent = e.message; }) }, "📷 Inquadra il QR dal PC");
   go.onclick = () => busy(go, (async () => {
     err.textContent = "";
     let link;
@@ -20,21 +25,25 @@ export function wizard(root, done) {
     D.saveSettings({ ...link, device: dev.value.trim() || "iPhone" });
     await D.sync();
     toast("Collegato ✓", "ok");
-    done();
+    avvia();
   })(), "Collego…");
   fill(root,
     h("div.wiz-head", {}, h("div.logo", {}, h("img", { src: "icons/logo.png", alt: "" })), h("h1", {}, "Cashflow")),
     h("div.card.wiz", {},
       h("h2", {}, "Collega il telefono"),
-      h("p", {}, "Sul PC apri Cashflow → Impostazioni → Collegamenti e sicurezza → «Telefono e altro PC» e copia il codice di collegamento "
-        + "(inizia con CF1.). Mandatelo sul telefono e incollalo qui."),
-      h("label.field", {}, h("span", {}, "Codice di collegamento"), code),
-      h("label.field", {}, h("span", {}, "Nome di questo telefono"), dev),
-      h("p.muted.small", {}, "Codice e nome si inseriscono una volta sola: poi li trovi e li cambi in Impostazioni."),
-      err, go,
+      h("p", {}, "Sul PC apri Cashflow → Impostazioni → Collegamenti e sicurezza → «Collega un telefono…», poi qui tocca "
+        + "«Inquadra il QR dal PC»: niente da scrivere."),
+      qr,
+      h("details.help", {}, h("summary", {}, "Altri modi"),
+        h("p.muted.small", {}, "Collegamento al foglio Google (come prima, per chi non ha ancora il PC collegato al server): "
+          + "il codice si copia dal PC, Impostazioni → Collegamenti e sicurezza → «Telefono e altro PC» (inizia con CF1.)."),
+        h("label.field", {}, h("span", {}, "Codice di collegamento"), code),
+        h("label.field", {}, h("span", {}, "Nome di questo telefono"), dev),
+        go),
+      err,
       h("details.help", {}, h("summary", {}, "Come funziona"),
-        h("p", {}, "Il programma sul PC mette in un tuo Foglio Google una copia dei dati: il telefono la legge da solo. "
-          + "Le voci che aggiungi qui vanno nel foglio e il PC le scrive negli Excel su OneDrive appena è acceso. "
+        h("p", {}, "Il PC manda al server una copia dei dati, cifrata: il telefono la legge da solo e la tiene anche senza rete. "
+          + "Le voci che aggiungi qui partono cifrate e il PC le scrive negli Excel su OneDrive appena è acceso e sbloccato. "
           + "Se qualcuno ha già cambiato la stessa voce, il PC non sovrascrive niente e te lo segnala."))));
 }
 
@@ -69,12 +78,17 @@ export function settingsView(root, rerender, { version, checkUpdate, restartSetu
       row("Voci non ancora negli Excel", D.pendingOps().length ? `⏳ ${D.pendingOps().length}` : "nessuna ✅", null),
       row("Avvisi", errs ? `${errs} modifiche non applicate` : "nessuno", h("button.btn.small-btn", { onclick: conflictsSheet }, "Vedi")),
       h("button.btn.wide", { onclick: () => D.sync() }, "Aggiorna adesso")),
-    semaforiCard(),
+    D.serverMode() ? null : semaforiCard(),
     securityCard(rerender),
     asyncCard(() => import("./prova.js").then((m) => m.provaCard(rerender))),
-    otherCard(rerender),
-    h("div.card", {}, h("div.card-title", {}, "Collegamento"),
+    D.serverMode() ? null : otherCard(rerender),
+    D.serverMode() ? h("div.card", {}, h("div.card-title", {}, "Collegamento"),
       row("Nome di questo telefono", D.settings.device, h("button.btn.small-btn", { onclick: () => editName(rerender) }, "Cambia")),
+      row("Dati", "dal PC attraverso il server, cifrati (niente foglio Google)", null))
+    : h("div.card", {}, h("div.card-title", {}, "Collegamento"),
+      row("Nome di questo telefono", D.settings.device, h("button.btn.small-btn", { onclick: () => editName(rerender) }, "Cambia")),
+      row("Collega dal PC", "con il server nuovo, al posto del foglio Google", h("button.btn.small-btn.primary", {
+        onclick: () => import("./prova.js").then((m) => m.qrDalPcSheet({ rerender })) }, "📷 Inquadra il QR dal PC")),
       row("Codice di collegamento", "salvato su questo telefono", h("button.btn.small-btn", { onclick: () => editCode(rerender) }, "Cambia")),
       row("Foglio Google", "collegato", h("button.btn.small-btn.danger", { onclick: async () => {
         const n = D.unsentCount();

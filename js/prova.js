@@ -475,11 +475,14 @@ function codifica(v) {
   return v;
 }
 
-/** Un'operazione della Coda del foglio → operazioni della sincronizzazione (stesse voci del PC). */
+const pulita = (op) => Object.fromEntries(Object.entries(op).filter(([k]) => !k.startsWith("_") && k !== "sent"));
+
+/** Un'operazione della Coda del foglio → operazioni della sincronizzazione (stesse voci del PC). Dentro c'è anche
+ *  l'operazione com'è (`orig`, cifrata come il resto): il PC la scrive negli Excel con le regole della coda. */
 export function converti(op, persona, autore = "telefono", quando = new Date()) {
   const spazio = op.kind === "comune" ? "comune" : persona;
   const q = new Date(quando.getTime() - quando.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
-  const base = { autore, quando: q };
+  const base = { autore, quando: q, orig: pulita(op) };
   if (op.op === "add") return [{ spazio, op: { voce: `mov:${op.year}:${op.row.id}`, tipo: "crea", ...base, campi: codifica(op.row) } }];
   if (op.op === "edit") return [{ spazio, op: { voce: `mov:${op.year}:${op.id}`, tipo: "modifica", ...base, campi: codifica(op.changes) } }];
   if (op.op === "delete") return [{ spazio, op: { voce: `mov:${op.year}:${op.id}`, tipo: "elimina", ...base } }];
@@ -495,6 +498,7 @@ export async function accoda(op, autore) {
   if (mem.reg) {
     for (const x of nuove) mem.reg.coda.push({ ...x, base: (mem.reg.voce(x.spazio, x.op.voce) || {}).seq || 0 });
     await salvaRegistro();
+    if (mem.lavoro) mem.ancora = true;      // il giro in corso potrebbe averla persa: ne parte un altro subito dopo
     giro();
   } else {
     // da bloccato: aspettano nello scrigno del telefono e partono dopo lo sblocco
@@ -527,6 +531,7 @@ export function giro() {
       mem.entrato = false;
     } finally {
       mem.lavoro = null;
+      if (mem.ancora) { mem.ancora = false; if (!mem.errore) setTimeout(giro, 0); }
       avvisa();
     }
   })();
@@ -535,6 +540,81 @@ export function giro() {
 
 /** Le voci del registro locale (per le prove e per il riassunto nelle Impostazioni). */
 export const voci = () => (mem.reg ? mem.reg.stato : {});
+
+// ---------------------------------------------------------------- dati: dal server al telefono
+// Il PC manda la «copia» (quella che metteva nel foglio Google) come voci `copia:<nome>`, a pezzi: `copia:<nome>`
+// dice quanti pezzi e l'impronta, `copia:<nome>#<i>` porta il testo. I movimenti sono le voci `mov:<anno>:<id>`.
+const decodifica = (v) => {
+  if (Array.isArray(v)) return v.map(decodifica);
+  if (v && typeof v === "object") {
+    if ("$d" in v) return v.$d;
+    if ("$dt" in v) return String(v.$dt).slice(0, 19);
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, decodifica(x)]));
+  }
+  return v;
+};
+/** Una parte della copia: undefined se non c'è, null se è arrivata a metà. */
+function parte(st, spazio, nome) {
+  const t = st[`${spazio}/copia:${nome}`];
+  if (!t || t.eliminata) return undefined;
+  const { h, n } = t.campi;
+  const pezzi = [];
+  for (let i = 0; i < n; i++) {
+    const x = st[`${spazio}/copia:${nome}#${i}`];
+    if (!x || x.campi.h !== h) return null;
+    pezzi.push(Uint8Array.from(atob(x.campi.t), (c) => c.charCodeAt(0)));
+  }
+  const tutto = new Uint8Array(pezzi.reduce((a, x) => a + x.length, 0));
+  let k = 0;
+  for (const x of pezzi) { tutto.set(x, k); k += x.length; }
+  return JSON.parse(dec.decode(tutto));
+}
+export function copiaDalRegistro(persona, st = voci()) {
+  const info = parte(st, persona, "info");
+  if (!info) return null;
+  const copia = { ...info, personal: {}, comune: {} };
+  for (const [kind, sp] of [["personal", persona], ["comune", "comune"]]) {
+    const pre = `${sp}/copia:anno:`;
+    for (const k of Object.keys(st)) {
+      if (!k.startsWith(pre) || k.includes("#")) continue;
+      const y = k.slice(pre.length);
+      const p = parte(st, sp, `anno:${y}`);
+      if (p === null) return null;
+      if (p) copia[kind][y] = { ...p, movimenti: [] };
+    }
+  }
+  const inv = parte(st, persona, "investimenti");
+  if (inv === null) return null;
+  if (inv) copia.investimenti = inv;
+  for (const [k, v] of Object.entries(st)) {
+    const i = k.indexOf("/");
+    const sp = k.slice(0, i), voce = k.slice(i + 1);
+    if (!voce.startsWith("mov:") || v.eliminata) continue;
+    const kind = sp === "comune" ? "comune" : sp === persona ? "personal" : null;
+    const y = voce.split(":")[1];
+    if (!kind || !copia[kind][y]) continue;
+    copia[kind][y].movimenti.push(decodifica(v.campi));
+  }
+  for (const kind of ["personal", "comune"]) {
+    for (const y of Object.keys(copia[kind])) {
+      copia[kind][y].movimenti.sort((a, b) => String(a.data).localeCompare(String(b.data)) || String(a.id).localeCompare(String(b.id)));
+    }
+  }
+  return { copia, fatte: parte(st, persona, "fatte") || {} };
+}
+
+/** Per data.js (telefono solo server): un giro con il server e la copia ricostruita dal registro locale. */
+export async function datiDalServer() {
+  if (!(await collegato())) {
+    return { errore: "Questo telefono non è collegato al PC: Impostazioni → «Inquadra il QR dal PC»." };
+  }
+  if (!impostazioni().on) imposta({ on: true });
+  if (!mem.reg) return { errore: "Sblocca con Face ID o PIN per ricevere le novità dal PC.", bloccato: true };
+  await giro();
+  const pub = await leggiFuori("pub");
+  const r = (mem.reg && copiaDalRegistro(pub.persona)) || {};
+  return { ...r, errore: mem.errore, offline: navigator.onLine === false, inCoda: mem.reg ? mem.reg.coda.length : null };
+}
 
 // ---------------------------------------------------------------- blocco automatico
 let fili = false;

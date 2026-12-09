@@ -18,7 +18,9 @@ function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch 
 
 export const settings = Object.assign({ url: "", token: "", device: "", other: null }, load(K_SETTINGS, {}));
 export function saveSettings(patch = {}) { Object.assign(settings, patch); save(K_SETTINGS, settings); }
-export const isLinked = () => !!(settings.url && settings.token);
+/** Telefono collegato al PC solo con il server nuovo (QR di «Collega un telefono»): niente foglio Google. */
+export const serverMode = () => settings.fonte === "server";
+export const isLinked = () => serverMode() || !!(settings.url && settings.token);
 
 let cache = load(K_CACHE, { copia: null, coda: [], errori: [], letto: null, altroCoda: [], blocchi: null,
   altroKinds: {} });
@@ -77,6 +79,7 @@ export async function call(payload, link = settings) {
 
 let syncAgain = false;
 export async function sync() {
+  if (serverMode()) return syncServer();
   if (!isLinked()) return;
   // voci aggiunte mentre una sincronizzazione è in corso: si mandano subito dopo, senza aspettare la prossima
   if (status.syncing) { syncAgain = true; return; }
@@ -137,9 +140,79 @@ export async function sync() {
 }
 const strip = (op) => { const o = { ...op }; delete o.sent; return o; };
 
+// ---------------------------------------------------------------- solo server (telefono di Michele)
+// La copia dei dati la manda il PC al server, cifrata; il telefono la ricostruisce dal suo registro locale
+// (cifrato nel telefono) e funziona anche senza rete con l'ultima copia. Le voci partono cifrate verso il server
+// (prova.js) e restano «non ancora negli Excel» finché il PC non dice di averle scritte (o rifiutate).
+async function syncServer() {
+  if (status.syncing) { syncAgain = true; return; }
+  syncAgain = false;
+  status.syncing = true;
+  status.error = "";
+  emit("status");
+  const before = JSON.stringify([cache.copia?.generata, cache.errori, queue.length]);
+  try {
+    const P = await import("./prova.js");
+    const r = await P.datiDalServer();
+    if (r.copia || r.fatte) applicaServer(r);
+    if (r.inCoda === 0) {
+      let cambiato = false;
+      for (const op of queue) if (!op.sent) { op.sent = Date.now(); cambiato = true; }
+      if (cambiato) save(K_QUEUE, queue);
+    }
+    if (r.errore) {
+      status.error = r.errore;
+      status.offline = !!r.offline;
+    } else {
+      status.offline = false;
+      status.synced += 1;
+    }
+  } catch (e) {
+    status.error = e.message || String(e);
+    status.offline = navigator.onLine === false;
+  } finally {
+    status.syncing = false;
+    const after = JSON.stringify([cache.copia?.generata, cache.errori, queue.length]);
+    emit(after !== before ? "data" : "status");
+    if (syncAgain) setTimeout(sync, 0);
+  }
+}
+
+/** Dopo il collegamento dal PC: da qui solo il server. Le voci mai arrivate al foglio ripartono dal server (`manda`);
+ *  quelle già nel foglio le scrive il PC da lì, e la copia del server le porterà indietro. */
+export async function passaAlServer(manda) {
+  const restano = queue.filter((op) => !op.sent);
+  for (const op of restano) await manda({ ...op });
+  queue = restano;
+  save(K_QUEUE, queue);
+  saveSettings({ fonte: "server" });
+  cache = { ...cache, coda: [], altroCoda: [], altroKinds: {}, blocchi: null, versione: 0 };
+  save(K_CACHE, cache);
+  emit("data");
+}
+
+/** Copia ricostruita dal registro e voci che il PC ha già scritto negli Excel (o rifiutato). */
+function applicaServer({ copia, fatte }) {
+  const f = fatte || {};
+  const errori = (cache.errori || []).slice();
+  const visti = new Set(errori.map((e) => e.qid));
+  for (const op of queue) {
+    if (!(op.qid in f) || !f[op.qid] || visti.has(op.qid)) continue;
+    errori.push({ qid: op.qid, quando: M.nowIso(), dispositivo: settings.device, messaggio: f[op.qid], op: strip(op) });
+  }
+  queue = queue.filter((op) => !(op.qid in f));
+  save(K_QUEUE, queue);
+  cache = { ...cache, copia: copia || cache.copia, coda: [], errori: errori.slice(-30), letto: M.nowIso(), altroCoda: [],
+    altroKinds: {}, blocchi: null, versione: 0 };
+  save(K_CACHE, cache);
+}
+
 // ---------------------------------------------------------------- foto degli scontrini (script 4)
 export const scriptVersion = () => Number(cache.versione || 0);
-export const photosOk = () => !cache.versione || scriptVersion() >= 4;
+export const photosOk = () => !serverMode() && (!cache.versione || scriptVersion() >= 4);
+export const photosMsg = () => (serverMode()
+  ? "Le foto degli scontrini con il server nuovo non ci sono ancora: per ora mettile dal PC."
+  : "Per le foto serve lo script nuovo nel foglio Google: aggiornalo dal PC (Impostazioni → Collegamenti e sicurezza → Telefono e altro PC).");
 export const photoPendingFor = (percorso) => photos.find((p) => p.percorso === percorso) || null;
 
 /** Mette in coda la foto (base64 JPEG) da mandare al foglio: il PC la salva in OneDrive/…/Scontrini. */

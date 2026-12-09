@@ -20,14 +20,20 @@ const riga = (k, i, v, btn) => h("div.set-row", {}, h("div", {}, h("div.set-k", 
 
 export async function provaCard(rerender) {
   const st = await P.stato();
-  const card = h("div.card.prova", {}, h("div.card-title", {}, "🔄 Sincronizzazione nuova (in prova)"));
-  const sw = h("button.btn.small-btn" + (st.acceso ? ".primary" : ""), { onclick: () => {
+  const solo = D.serverMode();
+  const card = h("div.card.prova", {}, h("div.card-title", {}, solo ? "🔄 Collegamento con il PC" : "🔄 Sincronizzazione nuova (in prova)"));
+  const sw = solo ? null : h("button.btn.small-btn" + (st.acceso ? ".primary" : ""), { onclick: () => {
     P.imposta({ on: !st.acceso });
     if (st.acceso) P.blocca();
     toast(st.acceso ? "Sincronizzazione in prova spenta" : "Sincronizzazione in prova accesa", "ok");
     rerender();
   } }, st.acceso ? "Accesa" : "Spenta");
-  const rows = [riga("In prova", info("Sincronizzazione nuova (in prova)",
+  const rows = solo ? [riga("Server", info("Collegamento con il PC attraverso il server",
+    "Questo telefono lavora solo con il server nuovo: ogni voce che aggiungi, modifichi o elimini parte cifrata e firmata "
+    + "con le chiavi di questo telefono; il PC la riceve e la scrive negli Excel (se qualcuno ha già cambiato la stessa voce "
+    + "non sovrascrive e te lo segnala). I dati arrivano dal PC nello stesso modo. Il server non vede mai i dati in chiaro.",
+    "Senza rete l'app usa l'ultima copia arrivata e tiene le voci in coda: partono appena torna la connessione."),
+  st.collegato ? (st.bloccato ? "🔒 Bloccata" : "✓ Attiva") : "⚠ Da collegare", null)] : [riga("In prova", info("Sincronizzazione nuova (in prova)",
     "Prova della sincronizzazione nuova: ogni voce che aggiungi, modifichi o elimini va come sempre al foglio Google "
     + "e, in più, al server nuovo, cifrata e firmata con le chiavi di questo telefono. Il server non vede mai i dati in chiaro.",
     "Il dato vero resta quello del foglio Google e degli Excel: quello che arriva dal server finisce solo nel registro "
@@ -41,9 +47,13 @@ export async function provaCard(rerender) {
       "Non serve nessun codice segreto da copiare: le chiavi nascono sul telefono e non lo lasciano mai."),
     st.collegato ? `Collegato (${st.dev.slice(0, 6)})` : "Non ancora collegato",
     st.collegato ? h("button.btn.small-btn.danger", { onclick: async () => {
-      if (await confirmBox("Scollegare questo telefono dalla sincronizzazione nuova? Le chiavi su questo telefono si cancellano "
+      const n = D.pendingOps().length;
+      if (await confirmBox(solo ? (n ? `Ci sono ${n} voci non ancora negli Excel: se non sono ancora partite andrebbero perse. ` : "")
+        + "Scollegare questo telefono dal PC? Le chiavi e i dati su questo telefono si cancellano. Per ricollegarlo serve di nuovo il PC."
+        : "Scollegare questo telefono dalla sincronizzazione nuova? Le chiavi su questo telefono si cancellano "
         + "(il foglio Google non cambia). Per ricollegarlo serve di nuovo il PC.", "Scollega")) {
         await P.scollega();
+        if (solo) { D.resetAll(); location.reload(); return; }
         rerender();
       }
     } }, "Scollega") : h("button.btn.small-btn.primary", { onclick: () => collegaSheet(rerender) }, "Collega…")));
@@ -104,7 +114,7 @@ export async function sbloccoSheet(rerender = () => {}) {
   const s = sheet("Sblocca la sincronizzazione nuova");
   const msg = h("div.form-err");
   const pin = campoPin();
-  const fatto = () => { s.close(); toast("Sbloccata ✓", "ok"); rerender(); };
+  const fatto = () => { s.close(); toast("Sbloccata ✓", "ok"); rerender(); D.sync(); };
   const errore = (e) => {
     msg.textContent = e.name === "NotAllowedError" ? "Face ID annullato: tocca di nuovo o usa il PIN." : e.message;
     pin.value = "";
@@ -115,7 +125,8 @@ export async function sbloccoSheet(rerender = () => {}) {
   const bFace = st.faceId ? h("button.btn.primary.wide.big", {}, "Sblocca con Face ID") : null;
   if (bFace) bFace.onclick = () => busy(bFace, P.sbloccaFaceId().then(fatto, errore), "Face ID…");
   fill(s.body,
-    h("p.muted", {}, "Le voci vanno comunque al foglio Google. Sbloccando, partono anche verso il server nuovo."),
+    h("p.muted", {}, D.serverMode() ? "Sblocca per ricevere le novità dal PC e mandargli le voci (anche quelle "
+      + "messe intanto: aspettano qui, cifrate)." : "Le voci vanno comunque al foglio Google. Sbloccando, partono anche verso il server nuovo."),
     bFace,
     st.pinValido ? [h("label.field", {}, h("span", {}, "PIN di 4 cifre"), pin), bPin]
       : h("p", {}, "Dopo 10 PIN sbagliati il PIN non vale più: usa Face ID o le 24 parole."),
@@ -175,56 +186,96 @@ function paroleSheet(rerender) {
 }
 
 // ---------------------------------------------------------------- collegare dal PC
-function collegaSheet(rerender) {
-  let fermo = false;
-  const s = sheet("Collega al PC", { onClose: () => { fermo = true; } });
-  const codice = h("input.code1", { type: "text", placeholder: "XXXX-XXXX-XXXX", autocapitalize: "characters", autocorrect: "off", spellcheck: false });
-  const msg = h("div.form-err");
+/** Pulsante «📷 …» che apre la fotocamera sotto di sé e legge i QR finché `accetta(testo)` non dice di sì.
+ *  accetta: true = preso (fotocamera spenta), stringa = errore da mostrare (si continua a guardare), altro = ignora. */
+function lettoreQr(testo, accetta, msg, fermo) {
   const video = h("video.qr-video", { playsinline: "", muted: "" });
-  const bQr = h("button.btn.wide", {}, "📷 Inquadra il QR");
+  const b = h("button.btn.primary.wide", {}, testo);
   let flusso = null;
-  const fermaCamera = () => { if (flusso) flusso.getTracks().forEach((t) => t.stop()); flusso = null; video.remove(); };
-  bQr.onclick = async () => {
+  const ferma = () => { if (flusso) flusso.getTracks().forEach((t) => t.stop()); flusso = null; video.remove(); };
+  b.onclick = async () => {
     msg.textContent = "";
+    if (flusso) return;
     try {
       await caricaJsQr();
       flusso = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-      bQr.after(video);
+      b.after(video);
       video.srcObject = flusso;
       await video.play();
       const tela = document.createElement("canvas");
       const ctx = tela.getContext("2d", { willReadFrequently: true });
       const guarda = () => {
-        if (!flusso || fermo) return fermaCamera();
+        if (!flusso || fermo()) return ferma();
         if (video.videoWidth) {
           tela.width = video.videoWidth;
           tela.height = video.videoHeight;
           ctx.drawImage(video, 0, 0);
           const r = window.jsQR(ctx.getImageData(0, 0, tela.width, tela.height).data, tela.width, tela.height);
-          if (r && r.data.startsWith("CFS1:")) { fermaCamera(); codice.value = r.data; avanti(); return; }
+          const esito = r ? accetta(r.data) : null;
+          if (esito === true) { ferma(); return; }
+          if (typeof esito === "string") msg.textContent = esito;
         }
         requestAnimationFrame(guarda);
       };
       guarda();
     } catch (e) {
-      fermaCamera();
+      ferma();
       msg.textContent = e.name === "NotAllowedError" ? "Serve il permesso per la fotocamera: oppure scrivi il codice." : e.message;
     }
   };
+  return { bottone: b, ferma };
+}
+
+function collegaSheet(rerender) { qrDalPcSheet({ rerender }); }
+
+/** «Inquadra il QR dal PC» (prima schermata e Impostazioni): il QR di «Collega un telefono…» porta solo il codice
+ *  dell'abbinamento (10 minuti, una volta sola). Poi nome del telefono, PIN e Face ID, 4 parole da confrontare sul
+ *  PC: da lì il telefono lavora solo con il server (niente foglio Google). `collegato()` si chiama alla fine. */
+export function qrDalPcSheet({ rerender = () => {}, collegato = () => {}, subito = false } = {}) {
+  let fermo = false;
+  const s = sheet("Collega dal PC", { onClose: () => { fermo = true; } });
+  const codice = h("input.code1", { type: "text", placeholder: "XXXX-XXXX-XXXX", autocapitalize: "characters", autocorrect: "off", spellcheck: false });
+  const msg = h("div.form-err");
+  const ctx = { rerender, collegato, fermo: () => fermo };
   const avanti = () => {
     msg.textContent = "";
     let c;
     try { c = P.normalizzaCodice(codice.value); } catch (e) { msg.textContent = e.message; return; }
-    fermaCamera();
-    passoPin(s, c, rerender, () => fermo);
+    lettore.ferma();
+    passoNome(s, c, ctx);
   };
+  const lettore = lettoreQr("📷 Inquadra il QR dal PC", (t) => {
+    if (!t.startsWith("CFS1:")) return null;
+    codice.value = t;
+    avanti();
+    return true;
+  }, msg, () => fermo);
   fill(s.body,
-    h("p", {}, "Sul PC apri Cashflow → Impostazioni → Collegamenti e sicurezza → Sincronizzazione nuova → «Collega un telefono…»."),
-    bQr, h("label.field", {}, h("span", {}, "Oppure scrivi il codice che vedi sotto il QR"), codice), msg,
-    h("button.btn.primary.wide", { onclick: avanti }, "Avanti"));
+    h("p", {}, "Sul PC apri Cashflow → Impostazioni → Collegamenti e sicurezza → «Collega un telefono…» e inquadra il QR."),
+    lettore.bottone,
+    h("details.help", {}, h("summary", {}, "La fotocamera non va? Scrivi il codice"),
+      h("label.field", {}, h("span", {}, "Il codice che vedi sotto il QR"), codice),
+      h("button.btn.wide", { onclick: avanti }, "Avanti")),
+    msg);
+  if (subito) lettore.bottone.click();
 }
 
-function passoPin(s, c, rerender, fermo) {
+function passoNome(s, c, ctx) {
+  const dev = h("input", { type: "text", value: D.settings.device || "iPhone", autocapitalize: "words" });
+  const b = h("button.btn.primary.wide", {}, "Avanti");
+  b.onclick = () => {
+    D.saveSettings({ device: dev.value.trim() || "iPhone" });
+    P.imposta({ on: true });
+    passoPin(s, c, ctx);
+  };
+  fill(s.body,
+    h("div.banner.green", {}, "QR letto ✓"),
+    h("label.field", {}, h("span", {}, "Nome di questo telefono"), dev),
+    h("p.small.muted", {}, "Serve solo a riconoscere da dove arrivano le voci: lo cambi quando vuoi in Impostazioni."),
+    b);
+}
+
+function passoPin(s, c, ctx) {
   const p1 = campoPin("PIN"), p2 = campoPin("Ripeti il PIN");
   const msg = h("div.form-err");
   const conFace = h("input", { type: "checkbox", checked: true });
@@ -237,19 +288,18 @@ function passoPin(s, c, rerender, fermo) {
       try {
         r = await P.proponi({ codice: c, persona: persona(), pin: p1.value, faceId: conFace.checked, nome: nome() });
       } catch (e) { msg.textContent = e.message; return; }
-      passoParole(s, r, rerender, fermo);
+      passoParole(s, r, ctx);
     })(), "Preparo le chiavi…");
   };
   P.faceIdPossibile().then((si) => { if (!si) { conFace.checked = false; conFace.disabled = true; } });
   fill(s.body,
-    h("p", {}, "Scegli un PIN di 4 cifre: serve a sbloccare la sincronizzazione nuova su questo telefono quando Face ID non c'è. "
-      + "Non si salva da nessuna parte."),
+    h("p", {}, "Scegli un PIN di 4 cifre: serve a sbloccare l'app quando Face ID non c'è. Non si salva da nessuna parte."),
     h("label.field", {}, h("span", {}, "PIN"), p1, p2),
     h("label.check", {}, conFace, " Sblocca anche con Face ID"),
     msg, b);
 }
 
-function passoParole(s, r, rerender, fermo) {
+function passoParole(s, r, { rerender, collegato, fermo }) {
   const stato = h("p.muted.center", {}, "Aspetto la conferma dal PC…");
   fill(s.body,
     h("p", {}, "Sul PC devono comparire queste 4 parole. Se sono uguali, conferma sul PC."),
@@ -257,10 +307,17 @@ function passoParole(s, r, rerender, fermo) {
     r.avviso ? h("div.banner.amber", {}, r.avviso) : null,
     stato,
     h("p.small.muted", {}, "Se le parole sono diverse, sul PC tocca «No» e chiudi qui: qualcosa non va."));
-  P.attendiConferma({ fermo }).then(() => {
+  P.attendiConferma({ fermo }).then(async () => {
+    // da qui il telefono lavora solo con il server: prima un ultimo giro con il foglio, se c'era, poi le voci che
+    // non ci sono arrivate ripartono dal server
+    if (!D.serverMode() && D.isLinked() && D.unsentCount()) await D.sync().catch(() => {});
+    await D.passaAlServer((op) => P.accoda(op, nome()));
     fill(s.body, h("div.banner.green", {}, "Telefono collegato ✓"),
-      h("p", {}, "Da adesso ogni voce va anche al server nuovo, cifrata. Il foglio Google resta il dato vero."),
+      h("p", {}, "Da adesso le voci vanno al PC attraverso il server, cifrate, e il PC le scrive negli Excel. "
+        + "I dati arrivano dal PC nello stesso modo: niente foglio Google."),
       h("button.btn.primary.wide", { onclick: () => s.close() }, "Fatto"));
+    collegato();
+    D.sync();
     rerender();
   }, (e) => {
     if (fermo()) return;

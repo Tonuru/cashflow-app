@@ -1,1 +1,1 @@
-{"version": "1.26.0", "notes": "Impostazioni: «Sincronizzazione nuova (in prova)», spenta di base. Accesa e collegata dal PC con il QR, le voci vanno anche al server nuovo, cifrate; si sblocca con Face ID o con un PIN."}
+{"version": "1.27.0", "notes": "Telefono collegato al PC solo con il server, niente foglio Google: nella prima schermata (e in Impostazioni) «Inquadra il QR dal PC», poi nome, PIN, Face ID e 4 parole. I dati arrivano dal PC cifrati e restano anche senza rete. Il collegamento al foglio è sotto «Altri modi»."}

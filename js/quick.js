@@ -441,7 +441,7 @@ export function quickAdd(kind0 = "personal", { onDone } = {}) {
       fill(metIn, h("option", { value: "" }, "— nessuno —"), metodi.map((x) => h("option", { value: x }, x)));
       metIn.value = st.metodo;
       const photo = () => {
-        if (!D.photosOk()) { toast("Per le foto serve lo script nuovo nel foglio Google (dal PC: Impostazioni → Collegamenti e sicurezza → Telefono e altro PC).", "error"); return; }
+        if (!D.photosOk()) { toast(D.photosMsg(), "error"); return; }
         fileIn.click();
       };
       infoRow = h("div.qa-boxes", {},
