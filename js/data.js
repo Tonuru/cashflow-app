@@ -13,17 +13,35 @@ const K_SEEN = "cf.seenErrors";
 const K_FOTO = "cf.photos";
 const FOTO_CHUNK = 45000;              // caratteri per pezzo (una cella del foglio Google)
 
-function load(k, d) { try { return JSON.parse(localStorage.getItem(k) || "null") ?? d; } catch { return d; } }
-function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* spazio pieno */ } }
+function load(k, d) {
+  if (chiusi(k)) return d;
+  try { return JSON.parse(localStorage.getItem(k) || "null") ?? d; } catch { return d; }
+}
+function save(k, v) {
+  if (chiusi(k)) { salvaDentro(); return; }
+  try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* spazio pieno */ }
+}
+// Telefono solo server: la copia e le voci non stanno mai in chiaro nel telefono. Restano cifrate dentro lo scrigno
+// (prova.js) e si leggono solo dopo Face ID o PIN; prima nella pagina non c'è nessun dato (richiesta del 09/12/2026).
+const chiusi = (k) => (k === K_CACHE || k === K_QUEUE) && serverMode();
+let aperti = false;
+let catena = Promise.resolve();
+function salvaDentro() {
+  if (!aperti) return;
+  const x = JSON.parse(JSON.stringify({ cache, queue }));
+  // una dopo l'altra, così la più nuova resta l'ultima scritta
+  catena = catena.then(() => import("./prova.js")).then((P) => P.salvaApp(x))
+    .catch(() => { /* bloccato nel frattempo: resta l'ultima salvata */ });
+}
 
 export const settings = Object.assign({ url: "", token: "", device: "", other: null }, load(K_SETTINGS, {}));
 export function saveSettings(patch = {}) { Object.assign(settings, patch); save(K_SETTINGS, settings); }
 /** Telefono collegato al PC solo con il server nuovo (QR di «Collega un telefono»): niente foglio Google. */
-export const serverMode = () => settings.fonte === "server";
+export function serverMode() { return settings.fonte === "server"; }
 export const isLinked = () => serverMode() || !!(settings.url && settings.token);
 
-let cache = load(K_CACHE, { copia: null, coda: [], errori: [], letto: null, altroCoda: [], blocchi: null,
-  altroKinds: {} });
+const VUOTA = () => ({ copia: null, coda: [], errori: [], letto: null, altroCoda: [], blocchi: null, altroKinds: {} });
+let cache = load(K_CACHE, VUOTA());
 let queue = load(K_QUEUE, []);           // operazioni del telefono non ancora confermate dal foglio
 let seen = new Set(load(K_SEEN, []));     // conflitti già letti
 let photos = load(K_FOTO, []);           // foto degli scontrini ancora da mandare: {id, tipo, percorso, dati, inviate}
@@ -178,16 +196,44 @@ async function syncServer() {
   }
 }
 
+/** Telefono solo server, appena sbloccato: legge la copia e le voci cifrate (la prima volta le sposta lì da quelle in
+ *  chiaro della versione precedente, poi le cancella). */
+export async function apriDati() {
+  if (!serverMode()) return;
+  const P = await import("./prova.js");
+  let x = await P.leggiApp();
+  if (!x) {
+    const vecchio = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "null") ?? d; } catch { return d; } };
+    x = { cache: vecchio(K_CACHE, VUOTA()), queue: vecchio(K_QUEUE, []) };
+    await P.salvaApp(x);
+  }
+  for (const k of [K_CACHE, K_QUEUE]) localStorage.removeItem(k);
+  cache = { ...VUOTA(), ...(x.cache || {}) };
+  queue = x.queue || [];
+  aperti = true;
+  emit("data");
+}
+/** Telefono solo server, appena bloccato: niente dati in memoria. */
+export function chiudiDati() {
+  if (!serverMode()) return;
+  aperti = false;
+  cache = VUOTA();
+  queue = [];
+}
+export const datiAperti = () => !serverMode() || aperti;
+
 /** Dopo il collegamento dal PC: da qui solo il server. Le voci mai arrivate al foglio ripartono dal server (`manda`);
  *  quelle già nel foglio le scrive il PC da lì, e la copia del server le porterà indietro. */
 export async function passaAlServer(manda) {
   const restano = queue.filter((op) => !op.sent);
   for (const op of restano) await manda({ ...op });
   queue = restano;
-  save(K_QUEUE, queue);
   saveSettings({ fonte: "server" });
   cache = { ...cache, coda: [], altroCoda: [], altroKinds: {}, blocchi: null, versione: 0 };
-  save(K_CACHE, cache);
+  const P = await import("./prova.js");
+  await P.salvaApp({ cache, queue });
+  for (const k of [K_CACHE, K_QUEUE]) localStorage.removeItem(k);
+  aperti = true;
   emit("data");
 }
 

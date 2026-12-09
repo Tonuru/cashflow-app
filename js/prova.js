@@ -260,6 +260,12 @@ function importa(r, x) {
   return r;
 }
 const salvaRegistro = () => salvaDentro("registro", esporta(mem.reg));
+/** Copia e voci dell'app (data.js, telefono solo server): solo cifrate, solo da sbloccato. */
+export async function salvaApp(x) { await salvaDentro("app", x); }
+export async function leggiApp() {
+  if (!mem.kIn) throw new ErrorePin("bloccata");
+  return await leggiDentro("app");
+}
 
 async function apriTutto(kRaw) {
   const kIn = await aesDa(kRaw);

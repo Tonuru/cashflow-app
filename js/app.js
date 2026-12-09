@@ -13,7 +13,7 @@ import { notices } from "./views/mensile.js";
 import { noticesFunzioni } from "./views/funzioni.js";
 import { semaforiDots } from "./semafori.js";
 
-export const APP_VERSION = "1.27.0";
+export const APP_VERSION = "1.28.0";
 
 const TABS = [
   { id: "home", label: "Home", icon: "🏠" },
@@ -48,6 +48,7 @@ function goMonth(y, m) {
 const titleOf = (t) => TABS.find((x) => x.id === t)?.label || Dettagli.PAGES[t] || "";
 
 function drawHeader() {
+  if (!D.datiAperti()) return;         // bloccato (telefono solo server): niente dati nella pagina
   const s = D.status;
   const st = s.syncing ? h("span.sync.spin", {}, "⟳") : s.error ? h("span.sync.err", {}, "⚠︎") : h("span.sync", {}, "⟳");
   const title = titleOf(tab);
@@ -73,6 +74,7 @@ function drawHeader() {
 }
 
 function render() {
+  if (!D.datiAperti()) return;         // bloccato (telefono solo server): niente dati nella pagina
   drawHeader();
   const navOn = SUB.has(tab) ? "dettagli" : tab;
   fill(nav, ...TABS.map((t) => h("button" + (t.id === navOn ? ".on" : ""), { onclick: () => setTab(t.id), "data-tab": t.id },
@@ -132,7 +134,9 @@ async function installUpdate() {
 }
 
 // ---------------------------------------------------------------- avvio
+let iniziato = false;
 function start() {
+  iniziato = true;
   fill(app, header, updBar, main, nav);
   render();
   D.sync().then(startupNotice);
@@ -172,8 +176,53 @@ async function boot() {
   try { navigator.storage?.persist?.(); } catch { /* */ }
   D.onChange((what) => (what === "status" ? drawHeader() : render()));
   if (!D.isLinked()) { restartSetup(); return; }
+  if (D.serverMode()) { sbloccaPrima(); return; }
   L.wireLock(() => { D.resetAll(); restartSetup(); });
   start();
+}
+
+// ---------------------------------------------------------------- telefono solo server: prima lo sblocco, poi i dati
+// Finché non è sbloccato nella pagina c'è solo la schermata di sblocco: i dati (cifrati nel telefono) si leggono dopo
+// Face ID o PIN e si tolgono dalla memoria e dalla pagina appena si blocca (richiesta di Michele del 09/12/2026).
+let avviato = false;
+let V = null;
+// appena collegato con il QR (dalla prima schermata o dalle Impostazioni): da qui vale lo sblocco prima dei dati
+document.addEventListener("cf-solo-server", () => { if (!avviato) aperta().catch(() => {}); });
+async function sbloccaPrima() {
+  V = V || await import("./views/prova.js");
+  const P = await import("./prova.js");
+  if (P.sbloccato()) { await aperta(); return; }
+  document.querySelectorAll(".sheet-wrap, .toast").forEach((x) => x.remove());
+  fill(header);
+  fill(main);
+  fill(updBar);
+  await V.schermoBlocco(app, () => { aperta().catch((e) => toast(e.message, "error")); });
+}
+async function aperta() {
+  V = V || await import("./views/prova.js");
+  await D.apriDati();
+  if (!avviato) {
+    avviato = true;
+    if (!iniziato) start();
+    else { fill(app, header, updBar, main, nav); render(); }
+    const P = await import("./prova.js");
+    P.quandoCambia(() => {
+      if (!P.sbloccato() && D.datiAperti()) { D.chiudiDati(); sbloccaPrima(); }
+    });
+    // in sottofondo: copertura subito (anteprima del selettore delle app); al ritorno, se il blocco automatico è
+    // scaduto prova.js blocca e compare lo sblocco, altrimenti si toglie la copertura
+    const giu = () => V.copri();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") giu();
+      else setTimeout(() => V.scopri(), 0);
+    });
+    window.addEventListener("pagehide", giu);
+    window.addEventListener("pageshow", () => { if (document.visibilityState === "visible") setTimeout(() => V.scopri(), 0); });
+  } else {
+    fill(app, header, updBar, main, nav);
+    render();
+    D.sync();
+  }
 }
 
 // ---------------------------------------------------------------- niente zoom, «tira giù per aggiornare»

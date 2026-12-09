@@ -137,6 +137,56 @@ export async function sbloccoSheet(rerender = () => {}) {
   if (bFace) setTimeout(() => bFace.click(), 300);
 }
 
+// ---------------------------------------------------------------- telefono solo server: niente dati prima dello sblocco
+/** Schermata di sblocco a tutta pagina, disegnata prima di leggere qualsiasi dato (richiesta di Michele del 09/12/2026).
+ *  Face ID parte da solo; c'è il PIN di riserva. `fatto` si chiama a chiavi aperte. Nessun «Non ora». */
+export async function schermoBlocco(contenitore, fatto) {
+  const msg = h("div.blocco-msg");
+  const pin = campoPin();
+  let finito = false;
+  const ok = () => { if (finito || !P.sbloccato()) return; finito = true; fatto(); };
+  const errore = (e) => {
+    msg.textContent = e.name === "NotAllowedError" ? "Face ID annullato: tocca «Sblocca con Face ID» o usa il PIN." : e.message;
+  };
+  const errorePin = (e) => { errore(e); pin.value = ""; };   // Face ID annullato non cancella il PIN che stai scrivendo
+  const bPin = h("button.btn.primary.wide", {}, "Sblocca");
+  bPin.onclick = () => busy(bPin, P.sbloccaPin(pin.value).then(ok, errorePin), "Controllo…");
+  pin.addEventListener("keydown", (e) => { if (e.key === "Enter") bPin.click(); });
+  const box = h("div.blocco-box");
+  fill(contenitore, h("div.blocco", { role: "dialog", "aria-label": "Cashflow è bloccato" },
+    h("div.lock-glow.g1"), h("div.lock-glow.g2"),
+    h("div.blocco-brand", {}, h("img", { src: "icons/logo.png", alt: "" }), h("span", {}, "Cashflow")),
+    h("div.blocco-titolo", {}, "🔒 Cashflow è bloccato"),
+    box));
+  const st = await P.stato();
+  const bFace = st.faceId ? h("button.btn.primary.wide.big", {}, "Sblocca con Face ID") : null;
+  if (bFace) bFace.onclick = () => busy(bFace, P.sbloccaFaceId().then(ok, errore), "Face ID…");
+  fill(box,
+    bFace,
+    st.pinValido ? [h("label.field", {}, h("span", {}, "PIN di 4 cifre"), pin), bPin]
+      : h("p", {}, "Dopo 10 PIN sbagliati il PIN non vale più: usa Face ID o le 24 parole."),
+    msg,
+    h("button.btn.wide", { onclick: () => recuperoSheet(ok) }, "Ho dimenticato il PIN…"),
+    h("button.blocco-scollega", { onclick: async () => {
+      if (await confirmBox("Scollegare questo telefono dal PC? Le chiavi e i dati su questo telefono si cancellano; le voci "
+        + "non ancora partite andrebbero perse. Per ricollegarlo serve di nuovo il PC.", "Scollega")) {
+        await P.scollega();
+        D.resetAll();
+        location.reload();
+      }
+    } }, "Non riesci a entrare? Scollega il telefono"));
+  if (st.attesa > 0) msg.textContent = new P.Attendi(st.attesa).message;
+  if (bFace) setTimeout(() => { if (!finito && document.visibilityState === "visible") bFace.click(); }, 300);
+}
+
+/** Copertura scura istantanea quando l'app va in sottofondo: l'anteprima nel selettore delle app non mostra dati. */
+export function copri() {
+  if (document.querySelector(".copri")) return;
+  document.body.append(h("div.copri", { "aria-hidden": "true" },
+    h("div.blocco-brand", {}, h("img", { src: "icons/logo.png", alt: "" }), h("span", {}, "Cashflow"))));
+}
+export function scopri() { document.querySelectorAll(".copri").forEach((x) => x.remove()); }
+
 function recuperoSheet(rerender) {
   const s = sheet("PIN dimenticato");
   const parole = h("textarea.code", { rows: 4, placeholder: "le 24 parole, separate da spazi", autocapitalize: "off", autocorrect: "off", spellcheck: false });
@@ -319,6 +369,7 @@ function passoParole(s, r, { rerender, collegato, fermo }) {
     collegato();
     D.sync();
     rerender();
+    document.dispatchEvent(new Event("cf-solo-server"));   // app.js: blocco, copertura e niente dati prima dello sblocco
   }, (e) => {
     if (fermo()) return;
     fill(stato, "⚠ " + e.message);
