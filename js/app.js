@@ -13,7 +13,7 @@ import { notices } from "./views/mensile.js";
 import { noticesFunzioni } from "./views/funzioni.js";
 import { semaforiDots } from "./semafori.js";
 
-export const APP_VERSION = "1.28.1";
+export const APP_VERSION = "1.29.0";
 
 const TABS = [
   { id: "home", label: "Home", icon: "🏠" },
@@ -188,6 +188,8 @@ let avviato = false;
 let V = null;
 // appena collegato con il QR (dalla prima schermata o dalle Impostazioni): da qui vale lo sblocco prima dei dati
 document.addEventListener("cf-solo-server", () => { if (!avviato) aperta().catch(() => {}); });
+// avvisi della sincronizzazione nuova (per esempio un PC ripristinato dall'altro PC): arrivano solo da sbloccato
+document.addEventListener("cf-avviso", (e) => toast(e.detail, "warn", 8000));
 async function sbloccaPrima() {
   V = V || await import("./views/prova.js");
   const P = await import("./prova.js");

@@ -1,1 +1,1 @@
-{"version": "1.28.1", "notes": "Collegare un telefono al PC funziona anche se il telefono era stato usato dall'altra persona o appena reinstallato: il telefono prende la persona dal codice del PC."}
+{"version": "1.29.0", "notes": "Se un PC della tua famiglia viene rimesso in uso dall'altro PC («Ripristina l'altro PC»), il telefono te lo dice una volta, con data e ora, appena lo sblocchi."}

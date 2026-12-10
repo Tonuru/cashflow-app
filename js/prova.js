@@ -526,6 +526,30 @@ export async function accoda(op, autore) {
 }
 
 /** Manda la coda e prende le novità (nel registro locale). Uno alla volta. */
+// «Il PC di Tania è stato ripristinato dal PC di Michele il …» (richiesta di Michele del 10/12/2026): una volta sola,
+// solo per i PC della stessa persona e per i ripristini fatti dopo l'abbinamento di questo telefono.
+const due = (n) => String(n).padStart(2, "0");
+const nome = (x) => String(x || "").charAt(0).toUpperCase() + String(x || "").slice(1);
+export function testoRipristino(d) {
+  const q = new Date(d.ripristino.quando);
+  return `Il PC di ${nome(d.persona)} è stato ripristinato dal PC di ${nome(d.ripristino.da_persona)} il `
+    + `${due(q.getDate())}/${due(q.getMonth() + 1)} alle ${due(q.getHours())}:${due(q.getMinutes())}.`;
+}
+async function avvisiRipristino(r) {
+  const lista = (await r.server.chiama("GET", "dispositivi")).dispositivi || [];
+  const io = lista.find((d) => d.dev === r.disp.dev);
+  const dal = (io && io.aggiunto) || 0;
+  const visti = new Set((await leggiFuori("ripristini")) || []);
+  const nuovi = lista.filter((d) => d.ripristino && C.PERSONE[d.ripristino.da_persona] && d.persona === r.disp.persona && d.dev !== r.disp.dev
+    && !visti.has(d.dev) && (d.ripristino.quando || 0) >= dal);
+  if (!nuovi.length) return;
+  for (const d of nuovi) {
+    visti.add(d.dev);
+    document.dispatchEvent(new CustomEvent("cf-avviso", { detail: testoRipristino(d) + " Se non lo sapevi, chiedilo all'altra persona." }));
+  }
+  await salvaFuori("ripristini", [...visti]);
+}
+
 export function giro() {
   if (mem.lavoro) return mem.lavoro;
   mem.lavoro = (async () => {
@@ -542,6 +566,7 @@ export function giro() {
       if (prima && !r.coda.length) mem.ultimoInvio = new Date();
       await r.aggiorna();
       if (mem.reg === r) await salvaRegistro();
+      await avvisiRipristino(r).catch(() => {});
       mem.errore = "";
     } catch (e) {
       mem.errore = navigator.onLine === false ? "Nessuna connessione: le voci restano in coda." : (e.message || String(e));
