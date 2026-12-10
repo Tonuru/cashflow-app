@@ -32,7 +32,10 @@ export async function provaCard(rerender) {
     "Questo telefono lavora solo con il server nuovo: ogni voce che aggiungi, modifichi o elimini parte cifrata e firmata "
     + "con le chiavi di questo telefono; il PC la riceve e la scrive negli Excel (se qualcuno ha già cambiato la stessa voce "
     + "non sovrascrive e te lo segnala). I dati arrivano dal PC nello stesso modo. Il server non vede mai i dati in chiaro.",
-    "Senza rete l'app usa l'ultima copia arrivata e tiene le voci in coda: partono appena torna la connessione."),
+    "In tempo reale: con l'app aperta e sbloccata, quello che scrive qualcun altro (PC o telefono) arriva qui in pochi "
+    + "secondi e la pagina si aggiorna da sola; le tue voci partono appena le aggiungi. Da bloccato non arriva e non si "
+    + "legge niente: le novità compaiono dopo Face ID o il PIN. Senza rete l'app usa l'ultima copia arrivata e tiene "
+    + "le voci in coda: partono appena torna la connessione."),
   st.collegato ? (st.bloccato ? "🔒 Bloccata" : "✓ Attiva") : "⚠ Da collegare", null)] : [riga("In prova", info("Sincronizzazione nuova (in prova)",
     "Prova della sincronizzazione nuova: ogni voce che aggiungi, modifichi o elimini va come sempre al foglio Google "
     + "e, in più, al server nuovo, cifrata e firmata con le chiavi di questo telefono. Il server non vede mai i dati in chiaro.",
@@ -93,9 +96,11 @@ export async function provaCard(rerender) {
       + "mandare o ricevere serve di nuovo Face ID o il PIN. Di base 15 minuti."), "", sel));
     rows.push(riga("Stato", info("Stato della sincronizzazione in prova",
       "In coda: voci non ancora arrivate al server. Registro: quante voci ha ricevuto questo telefono (le sue, del PC e "
-      + "degli altri dispositivi). Il dato vero resta il foglio Google."),
+      + "degli altri dispositivi). «In tempo reale»: l'app è in ascolto del server e le novità arrivano in pochi secondi "
+      + "(solo da sbloccata e aperta). Il dato vero resta il foglio Google."),
     [st.inCoda ? `⏳ ${st.inCoda} in coda` : "niente in coda",
       st.bloccato ? null : `${st.voci} ${st.voci === 1 ? "voce" : "voci"} nel registro`,
+      st.tempoReale ? "in tempo reale" : null,
       st.ultimoInvio ? `ultimo invio ${st.ultimoInvio.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}` : null,
     ].filter(Boolean).join(" · "),
     st.bloccato ? null : h("button.btn.small-btn", { onclick: (e) => busy(e.target, P.giro().then(rerender), "Invio…") }, "Invia ora")));

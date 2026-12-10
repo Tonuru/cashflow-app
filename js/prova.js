@@ -185,7 +185,7 @@ async function chiudiFaceId(k, nome) {
 }
 
 // ---------------------------------------------------------------- stato in memoria
-const mem = { kIn: null, kRaw: null, disp: null, reg: null, entrato: false, errore: "", ultimoInvio: null, lavoro: null };
+const mem = { kIn: null, kRaw: null, disp: null, reg: null, entrato: false, errore: "", ultimoInvio: null, lavoro: null, ws: null };
 let ultimoUso = Date.now();
 export const usato = () => { ultimoUso = Date.now(); };
 
@@ -206,7 +206,7 @@ export async function stato() {
   const imp = impostazioni();
   const out = { acceso: imp.on, collegato: false, bloccato: true, faceId: false, pinValido: true, tentativi: 0,
     attesa: 0, inCoda: 0, ultimoInvio: mem.ultimoInvio, voci: 0, errore: mem.errore, dev: "", persona: "",
-    bloccoMin: imp.bloccoMin };
+    bloccoMin: imp.bloccoMin, tempoReale: !!(mem.ws && mem.ws.readyState === 1) };
   if (!(await collegato())) return out;
   try {
     const s = await leggiSblocco();
@@ -236,7 +236,7 @@ async function dispositivoDa(priv, pub) {
   const s = await subtle.importKey("pkcs8", C.deb64(priv.scambio), ECDH, false, ["deriveBits"]);
   return new C.Dispositivo(f, C.deb64(pub.firma), s, C.deb64(pub.scambio), pub.persona, pub.dev);
 }
-const server = () => new Server({ base: impostazioni().server });
+const server = () => new Server({ base: impostazioni().server, apriWs: (u) => new WebSocket(u) });
 
 function esporta(r) {
   return {
@@ -283,10 +283,11 @@ async function apriTutto(kRaw) {
   await salvaRegistro();
   if (coda.length) await salvaFuori("coda", []);
   avvisa();
-  if (impostazioni().on) giro();
+  if (impostazioni().on) giro().then(ascolta);
 }
 
 export function blocca() {
+  smetti();                       // da bloccato niente tempo reale: nessun dato arriva in memoria
   if (!mem.reg) return;
   Object.assign(mem, { kIn: null, kRaw: null, disp: null, reg: null, entrato: false });
   avvisa();
@@ -580,6 +581,88 @@ export function giro() {
   return mem.lavoro;
 }
 
+// ---------------------------------------------------------------- tempo reale (richiesta di Michele del 10/12/2026)
+// Con l'app aperta e sbloccata il telefono resta in ascolto del server su un WebSocket (biglietto monouso, mai il token
+// nell'indirizzo). I messaggi dicono solo «c'è qualcosa di nuovo»: i dati veri li prende il giro, firmati e cifrati
+// come sempre. Se la linea cade si riprova con un'attesa che cresce (1, 2, 4… fino a 60 s). Da bloccato o con l'app in
+// sottofondo niente ascolto. Un «ping» ogni 30 s (il server risponde «pong» senza svegliarsi): se per 75 s non si
+// sente niente la linea si considera caduta.
+export const PING_MS = 30000;
+export const SILENZIO_MS = 75000;
+const ws = { tentativi: 0, prossimo: null, ping: null, sentito: 0, fermo: true };
+const puoAscoltare = () => !!mem.reg && impostazioni().on && document.visibilityState !== "hidden";
+function interessa(m, mio) {
+  if (!m || typeof m !== "object") return false;
+  if (m.tipo === "nuovi") {
+    const pp = Array.isArray(m.pacchetti) ? m.pacchetti : [];
+    return !pp.length || pp.some((p) => p && p.dev !== mio);
+  }
+  return ["chiave", "dispositivo", "tolto", "ripristino"].includes(m.tipo);
+}
+/** Qualcuno ha scritto: la pagina dei dati (data.js) fa il suo giro e ridisegna; se nessuno la gestisce, un giro. */
+function novita() {
+  const ev = new CustomEvent("cf-novita", { cancelable: true });
+  if (document.dispatchEvent(ev)) giro();
+}
+export async function ascolta() {
+  ws.fermo = false;
+  if (mem.ws || ws.prossimo || !puoAscoltare()) return;
+  const r = mem.reg;
+  let w;
+  try {
+    if (!mem.entrato) { await r.entra(); mem.entrato = true; }
+    w = await r.server.ws();
+  } catch {
+    riprova();
+    return;
+  }
+  if (mem.reg !== r || ws.fermo || !puoAscoltare()) { try { w.close(); } catch { /* */ } return; }
+  mem.ws = w;
+  const mio = r.disp.dev;
+  w.onopen = () => {
+    ws.tentativi = 0;
+    ws.sentito = Date.now();
+    clearInterval(ws.ping);
+    ws.ping = setInterval(() => {
+      if (Date.now() - ws.sentito >= SILENZIO_MS) { try { w.close(); } catch { /* */ } return; }
+      try { w.send("ping"); } catch { /* */ }
+    }, PING_MS);
+    avvisa();
+    novita();                     // quello che è arrivato mentre non ascoltava
+  };
+  w.onmessage = (e) => {
+    ws.sentito = Date.now();
+    if (e.data === "pong") return;
+    let m;
+    try { m = JSON.parse(e.data); } catch { return; }
+    if (interessa(m, mio)) novita();
+  };
+  w.onclose = () => {
+    clearInterval(ws.ping);
+    if (mem.ws === w) mem.ws = null;
+    avvisa();
+    riprova();
+  };
+}
+function riprova() {
+  if (ws.fermo || ws.prossimo || !puoAscoltare()) return;
+  const attesa = Math.min(60000, 1000 * 2 ** ws.tentativi) * (0.6 + 0.4 * Math.random());
+  ws.tentativi = Math.min(ws.tentativi + 1, 10);
+  ws.prossimo = setTimeout(() => { ws.prossimo = null; ascolta(); }, attesa);
+}
+export function smetti() {
+  ws.fermo = true;
+  clearTimeout(ws.prossimo);
+  ws.prossimo = null;
+  clearInterval(ws.ping);
+  const w = mem.ws;
+  mem.ws = null;
+  if (w) { try { w.close(); } catch { /* */ } }
+}
+/** Solo per le prove: la linea cade come quando sparisce il Wi-Fi. */
+export function provaCaduta() { if (mem.ws) mem.ws.close(); }
+export const inAscolto = () => !!(mem.ws && mem.ws.readyState === 1);
+
 /** Le voci del registro locale (per le prove e per il riassunto nelle Impostazioni). */
 export const voci = () => (mem.reg ? mem.reg.stato : {});
 
@@ -665,16 +748,16 @@ export function collegaBloccoAutomatico() {
   fili = true;
   // novità e voci rimaste in coda: ogni minuto con l'app aperta, e quando torna la rete
   setInterval(() => { if (document.visibilityState === "visible" && mem.reg) giro(); }, 60000);
-  window.addEventListener("online", () => { if (mem.reg) giro(); });
+  window.addEventListener("online", () => { if (mem.reg) { giro(); ascolta(); } });
   for (const ev of ["pointerdown", "keydown", "touchstart", "scroll"]) window.addEventListener(ev, usato, { passive: true, capture: true });
   let nascosta = 0;
   const controlla = () => {
     if (mem.reg && Date.now() - ultimoUso >= impostazioni().bloccoMin * 60000) blocca();
   };
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") { nascosta = Date.now(); return; }
+    if (document.visibilityState === "hidden") { nascosta = Date.now(); smetti(); return; }
     if (nascosta && mem.reg && Date.now() - nascosta >= impostazioni().bloccoMin * 60000) blocca();
-    else usato();
+    else { usato(); if (mem.reg) ascolta(); }      // tornata in primo piano: giro subito (all'apertura) e ascolto
   });
   setInterval(controlla, 30000);
 }

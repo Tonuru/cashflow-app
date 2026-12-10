@@ -96,6 +96,14 @@ export async function call(payload, link = settings) {
 }
 
 let syncAgain = false;
+// tempo reale (prova.js): qualcuno ha scritto da un altro PC o telefono → giro subito e pagina ridisegnata
+if (typeof document !== "undefined") {
+  document.addEventListener("cf-novita", (e) => {
+    if (!serverMode() || !aperti) return;
+    e.preventDefault();
+    sync();
+  });
+}
 export async function sync() {
   if (serverMode()) return syncServer();
   if (!isLinked()) return;
