@@ -1,1 +1,1 @@
-{"version": "1.28.0", "notes": "Con il telefono collegato al PC attraverso il server, all'apertura compare per prima la schermata di sblocco (Face ID o PIN): prima non si vede nessun dato. Quando l'app va in sottofondo si copre subito, così l'anteprima delle app non mostra niente."}
+{"version": "1.28.1", "notes": "Collegare un telefono al PC funziona anche se il telefono era stato usato dall'altra persona o appena reinstallato: il telefono prende la persona dal codice del PC."}

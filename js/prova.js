@@ -404,7 +404,25 @@ export async function proponi({ codice, persona, pin, faceId = false, nome = "iP
   await idbSvuota();
   blocca();
   await scrigno(true);
-  const { priv, pub } = await nuoveChiavi(persona);
+  // Di chi è il telefono lo sa il PC che ha aperto il codice: si prova con la persona del profilo e, se il server
+  // risponde che il codice è dell'altra, si rifà con quella (un telefono appena installato non ha ancora il profilo:
+  // era il caso del telefono di Tania, 10/12/2026). Face ID e PIN si impostano solo dopo, una volta sola.
+  const st = await A.stanza(c);
+  let priv, pub, ok = false;
+  for (const chi of [persona, ...Object.keys(C.PERSONE).filter((x) => x !== persona)]) {
+    ({ priv, pub } = await nuoveChiavi(chi));
+    try {
+      await server().chiama("POST", "abbina/proponi", { stanza: st, dispositivo: pub, sigillo: await A.sigillo(c, st, pub) });
+      ok = true;
+      break;
+    } catch (e) {
+      const msg = e instanceof ErroreServer ? (e.dati && e.dati.errore) || e.message : null;
+      if (msg && /altra persona/.test(msg)) continue;
+      await idbSvuota();
+      throw msg ? new Error(msg) : e;
+    }
+  }
+  if (!ok) { await idbSvuota(); throw new Error("Il codice non è di nessuna delle due persone: sul PC chiedine uno nuovo."); }
   const k = C.casuali(32);
   const kIn = await aesDa(k);
   const s = { v: 1, pin: await chiudiPin(k, pin), faceid: null, parole: null, pinValido: true, tentativi: 0, dal: 0 };
@@ -422,13 +440,6 @@ export async function proponi({ codice, persona, pin, faceId = false, nome = "iP
   mem.kIn = null;
   await salvaSblocco(s);
   await salvaFuori("coda", []);
-  const st = await A.stanza(c);
-  try {
-    await server().chiama("POST", "abbina/proponi", { stanza: st, dispositivo: pub, sigillo: await A.sigillo(c, st, pub) });
-  } catch (e) {
-    await idbSvuota();
-    throw e instanceof ErroreServer ? new Error((e.dati && e.dati.errore) || e.message) : e;
-  }
   mem.attesa = { k, pub };
   return { parole: await A.parole(c, pub), avviso };
 }
