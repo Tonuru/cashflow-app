@@ -61,6 +61,25 @@ export function unlockScroll() {
   window.scrollTo(0, lockedY);
 }
 
+/** Tiene un pannello a tutto schermo (position: fixed; inset: 0) dentro la parte che si vede davvero.
+ *  Su iPhone la tastiera copre il fondo della pagina senza rimpicciolirla: senza questo l'ultima parte del
+ *  pannello (per esempio «Salva») finisce sotto la tastiera e non ci si arriva scorrendo. Ritorna la funzione
+ *  che smette di seguire la tastiera. */
+export function fitViewport(el) {
+  const vv = window.visualViewport;
+  if (!vv) return () => {};
+  const fit = () => {
+    if (window.innerHeight - vv.height < 1) { Object.assign(el.style, { top: "", height: "", bottom: "" }); return; }
+    Object.assign(el.style, { top: `${vv.offsetTop}px`, height: `${vv.height}px`, bottom: "auto" });
+    const a = document.activeElement;
+    if (a && el.contains(a)) a.scrollIntoView({ block: "nearest" });
+  };
+  vv.addEventListener("resize", fit);
+  vv.addEventListener("scroll", fit);
+  fit();
+  return () => { vv.removeEventListener("resize", fit); vv.removeEventListener("scroll", fit); };
+}
+
 /** Pannello che sale dal basso. Ritorna {el, close, body}. Si chiude con la ✕, toccando fuori o trascinandolo
  *  verso il basso dalla parte in alto (o da dove vuoi, se l'elenco è già tutto in cima). */
 export function sheet(title, { onClose } = {}) {
@@ -73,6 +92,7 @@ export function sheet(title, { onClose } = {}) {
     panel.style.transform = "translateY(100%)";
     wrap.classList.remove("open");
     setTimeout(() => wrap.remove(), 250);
+    unfit();
     unlockScroll();
     onClose?.();
   };
@@ -113,6 +133,7 @@ export function sheet(title, { onClose } = {}) {
   panel.addEventListener("touchcancel", end);
   document.body.append(wrap);
   lockScroll();
+  const unfit = fitViewport(wrap);
   requestAnimationFrame(() => wrap.classList.add("open"));
   return { el: panel, body, close };
 }

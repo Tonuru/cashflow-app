@@ -4,7 +4,7 @@
 // parti in euro scritte sotto.
 import * as D from "./data.js";
 import * as M from "./model.js";
-import { h, fill, toast, busy, calendarPop, lockScroll, unlockScroll } from "./ui.js";
+import { h, fill, toast, busy, calendarPop, lockScroll, unlockScroll, fitViewport } from "./ui.js";
 import { movimentoSheet, comuneSheet, shrinkPhoto } from "./forms.js";
 import { semaforoLine } from "./semafori.js";
 
@@ -72,14 +72,22 @@ export function quickAdd(kind0 = "personal", { onDone } = {}) {
   const close = () => {
     if (closed) return;
     closed = true;
+    panel.classList.remove("fermo");
     wrap.classList.remove("open");
     setTimeout(() => wrap.remove(), 220);
+    unfit();
     unlockScroll();
   };
   wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
   document.body.append(wrap);
   lockScroll();
+  const unfit = fitViewport(wrap);
   requestAnimationFrame(() => wrap.classList.add("open"));
+  // a pannello aperto niente più transform: su iPhone un elenco che scorre dentro un elemento spostato con
+  // transform, ridisegnato dopo un tocco, a volte non risponde più al dito
+  panel.addEventListener("transitionend", (e) => { if (e.target === panel && !closed) panel.classList.add("fermo"); });
+  // chiusa la tastiera l'iPhone può lasciare la pagina spostata: la si rimette a posto
+  wrap.addEventListener("focusout", () => setTimeout(() => { if (!closed && window.scrollY) window.scrollTo(0, 0); }, 60));
 
   const value = () => Math.abs(M.parseAmount(String(st.amount)) || 0);
   const cats = () => {
@@ -369,6 +377,8 @@ export function quickAdd(kind0 = "personal", { onDone } = {}) {
 
   // ---------------------------------------------------------------- disegno
   function draw() {
+    // ridisegnando, l'elenco delle categorie resta dov'era (prima tornava in cima a ogni tocco)
+    const keep = panel.querySelector(".qa-grid")?.scrollTop || 0;
     const com = kind === "comune";
     panel.classList.toggle("com", com);
     const seg = h("div.qa-seg", {},
@@ -455,6 +465,8 @@ export function quickAdd(kind0 = "personal", { onDone } = {}) {
     bSave.className = com ? "qa-save com" : "qa-save";
     fill(panel, h("div.qa-grab"), head, semaforoLine(kind), amt, com ? share : null, h("div.qa-descrbox", {}, descrIn, dlDescr),
       comBox, grid, infoRow, err, bSave, fileIn);
+    const g = panel.querySelector(".qa-grid");
+    if (g && keep) g.scrollTop = keep;
     updateLive();
   }
   draw();
