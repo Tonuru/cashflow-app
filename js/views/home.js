@@ -94,7 +94,8 @@ export function render(root, rerender, go) {
 
   // ultime voci (tue e la tua parte delle comuni), le più recenti
   const movs = D.allMovs(y).concat(m <= 2 ? D.allMovs(y - 1) : [])
-    .filter((x) => x.tipo !== M.T.INVESTIMENTO && x.origine !== M.ORIGINE_INVESTIMENTI && x.data <= M.todayIso());
+    .filter((x) => x.tipo !== M.T.INVESTIMENTO && x.origine !== M.ORIGINE_INVESTIMENTI && !M.isAnnual(x)
+      && x.data <= M.todayIso());
   movs.sort((a, b2) => (b2.data || "").localeCompare(a.data || "") || (b2.inserito || "").localeCompare(a.inserito || ""));
   const last = movs.slice(0, 3);
   const voce = (x) => {
