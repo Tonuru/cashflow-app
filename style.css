@@ -595,3 +595,12 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 input.pin { letter-spacing: 8px; text-align: center; font-size: 22px; margin-bottom: 8px; }
 input.code1 { letter-spacing: 2px; text-align: center; font-size: 20px; text-transform: uppercase; }
 label.check { display: flex; align-items: center; gap: 8px; margin: 8px 0 12px; }
+
+/* ------------------------------------------------ Cerca */
+.cerca-in { margin: 4px 0 8px; padding-left: 36px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%239AA6B4' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='M11 11l4 4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: 12px 50%; }
+.cerca-f { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.cerca-f .seg { flex: 1 1 auto; } .cerca-anno { flex: 1 1 130px; min-height: 34px; padding: 6px 30px 6px 10px; font-size: 14px; }
+.cerca-tot { padding: 6px 4px 2px; font-size: 14px; }
+.cerca-gt { font-size: 12px; font-weight: 800; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; margin: 14px 4px 4px; }
+.sheet.tall { min-height: 88vh; min-height: 88dvh; }

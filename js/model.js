@@ -849,3 +849,49 @@ export function mapComuneRows(rows, personalCats, mappa) {
     return { ...r, categoria: tgt, sottocategoria: tgt !== CAT_SPESE_COMUNI ? sub : cat, comune_categoria: cat };
   });
 }
+
+// ---------------------------------------------------------------- Cerca (come «Cerca in tutti gli anni» del PC)
+const CERCA_CAMPI = ["descrizione", "categoria", "sottocategoria", "note", "etichetta", "metodo", "pagato_da"];
+const cercaNorm = (s) => String(s ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
+  .replace(/\s+/g, " ").trim();
+const isSpesaCerca = (m) => [T.USCITA, T.SPESA, T_PRESTITO].includes(m.tipo || T.USCITA);
+
+/** Voci che contengono tutte le parole scritte (descrizione, categoria, note, etichetta, metodo, chi ha pagato e
+ *  importo «12,50») e rispettano i filtri, dalla più recente. rows = [{m, dove: "mie"|"comune"}].
+ *  f = {testo, dove: "tutto"|"mie"|"comuni", tipo: "tutte"|"spese"|"entrate", anno}; nome(m) = testo della
+ *  specifica da cercare (per Tania il paziente come si vede: con i nomi nascosti non si trova il nome vero). */
+export function cercaVoci(rows, f = {}, nome = (m) => m.sottocategoria) {
+  const words = cercaNorm(f.testo).split(" ").filter(Boolean);
+  const dove = f.dove || "tutto", tipo = f.tipo || "tutte", anno = f.anno ? Number(f.anno) : null;
+  const out = [];
+  for (const r of rows) {
+    const m = r.m;
+    if (dove === "mie" && r.dove !== "mie") continue;
+    if (dove === "comuni" && r.dove !== "comune") continue;
+    if (anno && Number(String(m.data || "").slice(0, 4)) !== anno) continue;
+    const spesa = isSpesaCerca(m);
+    if (tipo === "spese" && !spesa) continue;
+    if (tipo === "entrate" && (r.dove === "comune" || !TIPI_ENTRATA.includes(m.tipo))) continue;
+    if (words.length) {
+      const v = Math.abs(Number(m.importo || 0));
+      const hay = CERCA_CAMPI.map((k) => cercaNorm(k === "sottocategoria" ? nome(m) : m[k])).join(" ")
+        + " " + v.toFixed(2).replace(".", ",");
+      if (!words.every((w) => hay.includes(w))) continue;
+    }
+    out.push(r);
+  }
+  out.sort((a, b) => String(b.m.data || "").localeCompare(String(a.m.data || ""))
+    || String(b.m.inserito || "").localeCompare(String(a.m.inserito || "")));
+  return out;
+}
+
+/** Totali dei risultati: spese e entrate (le comuni per intero), numero di voci. */
+export function cercaTotali(rows) {
+  let spese = 0, entrate = 0;
+  for (const { m, dove } of rows) {
+    const v = Number(m.importo || 0);
+    if (dove === "comune") { if (m.tipo === T.SPESA) spese += v; continue; }
+    if (isSpesaCerca(m)) spese += v; else if (TIPI_ENTRATA.includes(m.tipo)) entrate += v;
+  }
+  return { spese: Math.round(spese * 100) / 100, entrate: Math.round(entrate * 100) / 100, n: rows.length };
+}

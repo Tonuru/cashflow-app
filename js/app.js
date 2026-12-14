@@ -1,11 +1,12 @@
 // Avvio dell'app e navigazione tra le schede.
 import * as D from "./data.js";
-import { h, toast, fill, foldCards, watchCapitals } from "./ui.js";
+import { h, toast, fill, foldCards, watchCapitals, sheet } from "./ui.js";
 import * as Mese from "./views/mese.js";
 import * as Anno from "./views/anno.js";
 import * as Comuni from "./views/comuni.js";
 import * as Home from "./views/home.js";
 import * as Dettagli from "./views/dettagli.js";
+import * as Cerca from "./views/cerca.js";
 import { wizard, settingsView, conflictsSheet } from "./views/setup.js";
 import { fmtDate } from "./model.js";
 import * as L from "./lock.js";
@@ -13,7 +14,7 @@ import { notices } from "./views/mensile.js";
 import { noticesFunzioni } from "./views/funzioni.js";
 import { semaforiDots } from "./semafori.js";
 
-export const APP_VERSION = "1.31.0";
+export const APP_VERSION = "1.32.0";
 
 const TABS = [
   { id: "home", label: "Home", icon: "🏠" },
@@ -60,6 +61,7 @@ function drawHeader() {
   fill(header, back, h("div.top-title", {}, h("b", {}, SUB.has(tab) ? title : "Cashflow"),
     h("span", {}, SUB.has(tab) ? "" : " · " + title),
     h("div.top-info", { onclick: () => setTab("impostazioni") }, info, tab === "home" ? null : semaforiDots())),
+  h("button.icon-btn.top-cerca", { onclick: apriCerca, "aria-label": "Cerca" }, "🔍"),
   h("button.icon-btn", { onclick: () => D.sync(), "aria-label": "Aggiorna i dati" }, st));
   // conflitti: in evidenza finché non li leggi
   const errs = D.newErrors();
@@ -71,6 +73,13 @@ function drawHeader() {
   if (s.error && !s.syncing) {
     header.append(h("div.top-err", { onclick: () => D.sync() }, s.offline ? s.error : `${s.error} — tocca per riprovare`));
   }
+}
+
+// «Cerca» (stile «A · Lente in alto», scelto da Michele il 14/12/2026): la lente in ogni pagina apre un pannello
+function apriCerca() {
+  const s = sheet("Cerca");
+  s.el.classList.add("tall");
+  Cerca.cercaIn(s.body, () => render(), { onOpen: () => s.close(), autofocus: true });
 }
 
 function render() {
