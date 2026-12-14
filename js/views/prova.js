@@ -1,4 +1,4 @@
-// Impostazioni → «Sincronizzazione nuova (in prova)»: interruttore, collegamento dal PC (QR o codice), sblocco con
+// Impostazioni → «Telefono e PC» (prima «Sincronizzazione nuova (in prova)»): interruttore, collegamento dal PC (QR o codice), sblocco con
 // Face ID o PIN, blocco automatico. Spenta di base: finché è spenta l'app fa esattamente come prima.
 import * as D from "../data.js";
 import * as P from "../prova.js";
@@ -21,7 +21,7 @@ const riga = (k, i, v, btn) => h("div.set-row", {}, h("div", {}, h("div.set-k", 
 export async function provaCard(rerender) {
   const st = await P.stato();
   const solo = D.serverMode();
-  const card = h("div.card.prova", {}, h("div.card-title", {}, solo ? "🔄 Collegamento con il PC" : "🔄 Sincronizzazione nuova (in prova)"));
+  const card = h("div.card.prova", {}, h("div.card-title", {}, solo ? "📱 Telefono e PC" : "🔄 Collegamento con il PC (in prova)"));
   const sw = solo ? null : h("button.btn.small-btn" + (st.acceso ? ".primary" : ""), { onclick: () => {
     P.imposta({ on: !st.acceso });
     if (st.acceso) P.blocca();
@@ -44,7 +44,7 @@ export async function provaCard(rerender) {
   st.acceso ? (st.collegato ? (st.bloccato ? "🔒 Bloccata" : "✓ Attiva") : "⚠ Da collegare") : "Spenta", sw)];
   if (st.acceso || st.collegato) {
     rows.push(riga("Questo telefono", info("Collegamento al PC",
-      "Il telefono si collega dal PC: sul PC apri Impostazioni → Collegamenti e sicurezza → Sincronizzazione nuova → "
+      "Il telefono si collega dal PC: sul PC apri Impostazioni → Telefono e PC → "
       + "«Collega un telefono…», poi qui inquadri il QR o scrivi il codice. Telefono e PC mostrano 4 parole: se sono uguali, "
       + "confermi sul PC e il PC dà al telefono le chiavi per cifrare.",
       "Non serve nessun codice segreto da copiare: le chiavi nascono sul telefono e non lo lasciano mai."),
@@ -306,7 +306,7 @@ export function qrDalPcSheet({ rerender = () => {}, collegato = () => {}, subito
     return true;
   }, msg, () => fermo);
   fill(s.body,
-    h("p", {}, "Sul PC apri Cashflow → Impostazioni → Collegamenti e sicurezza → «Collega un telefono…» e inquadra il QR."),
+    h("p", {}, "Sul PC apri Cashflow → Impostazioni → Telefono e PC → «Collega un telefono…» e inquadra il QR."),
     lettore.bottone,
     h("details.help", {}, h("summary", {}, "La fotocamera non va? Scrivi il codice"),
       h("label.field", {}, h("span", {}, "Il codice che vedi sotto il QR"), codice),

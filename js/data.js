@@ -266,7 +266,7 @@ export const scriptVersion = () => Number(cache.versione || 0);
 export const photosOk = () => !serverMode() && (!cache.versione || scriptVersion() >= 4);
 export const photosMsg = () => (serverMode()
   ? "Le foto degli scontrini con il server nuovo non ci sono ancora: per ora mettile dal PC."
-  : "Per le foto serve lo script nuovo nel foglio Google: aggiornalo dal PC (Impostazioni → Collegamenti e sicurezza → Telefono e altro PC).");
+  : "Per le foto serve lo script nuovo nel foglio Google: aggiornalo dal PC (Impostazioni → Avanzate → Vecchio collegamento con il Foglio Google).");
 export const photoPendingFor = (percorso) => photos.find((p) => p.percorso === percorso) || null;
 
 /** Mette in coda la foto (base64 JPEG) da mandare al foglio: il PC la salva in OneDrive/…/Scontrini. */
