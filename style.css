@@ -604,3 +604,14 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 8px 0 12px; 
 .cerca-tot { padding: 6px 4px 2px; font-size: 14px; }
 .cerca-gt { font-size: 12px; font-weight: 800; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; margin: 14px 4px 4px; }
 .sheet.tall { min-height: 88vh; min-height: 88dvh; }
+
+/* ------------------------------------------------ Andamento del patrimonio */
+.and-svg { display: block; margin-top: 4px; }
+.and-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 96px; gap: 8px; align-items: center; padding: 8px 2px;
+  border-top: 1px solid var(--track); font-variant-numeric: tabular-nums; }
+.and-row > span { text-align: right; font-weight: 700; font-size: 14px; }
+.and-conto { padding: 8px 2px; border-top: 1px solid var(--track); } .and-conto.tot { border-top-color: var(--border); }
+.and-frow { display: grid; grid-template-columns: minmax(0, 1fr) 118px auto; gap: 8px; align-items: center; padding: 6px 0; }
+.and-frow.tolto { opacity: .45; } .and-v { text-align: right; } .and-x { min-height: 40px; padding: 8px 10px; }
+.and-ftot { padding: 10px 2px; font-size: 17px; }
+.mhero .btn.wide { margin-top: 12px; }

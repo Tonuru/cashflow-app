@@ -2,7 +2,7 @@
 // Per Tania la pagina è in tania.js.
 import * as D from "../data.js";
 import * as M from "../model.js";
-import { h, C, moneyColor, monthNav, bars, sheet, toast, busy, fill } from "../ui.js";
+import { h, C, moneyColor, monthNav, bars, sheet, toast, busy, fill, dateField } from "../ui.js";
 import { vociSheet } from "../forms.js";
 import { MODI, setMode, view as meseView, openMov } from "./mese.js";
 import { yearsPicker } from "./parts.js";
@@ -135,7 +135,7 @@ function annualCard(y, an, movs, rerender) {
   const t13 = an.tredicesima, t14 = an.quattordicesima, ex = an.extra;
   const box = (label, key, v) => h("button.abox", { onclick: () => editStip(y, label, an.righe[key], rerender) },
     h("div.stat-t", {}, label), h("div.stat-v", { style: { color: v ? C.amber : C.muted } }, v ? M.fmtEur(v) : "aggiungi"),
-    h("div.stat-s", {}, "tocca per cambiare"));
+    h("div.stat-s", {}, v && an.righe[key]?.data ? "arrivata il " + arrivo(an.righe[key].data) : "tocca per cambiare"));
   const toggle = (label, on, set) => h("button.chip" + (on ? ".on" : ""), { onclick: () => { set(!on); rerender(); } },
     (on ? "✓ " : "✕ ") + label);
   const cmpRows = [
@@ -150,7 +150,8 @@ function annualCard(y, an, movs, rerender) {
     h("div.stats.two", {}, box("Tredicesima", "tredicesima", t13), box("Quattordicesima", "quattordicesima", t14)),
     h("div.sub-title", {}, "Extra dell'anno"),
     h("div.list", {}, an.extra_voci.map((m) => h("button.item", { onclick: () => openMov(m, rerender) },
-      h("div.item-main", {}, h("div.item-title", {}, m.descrizione || "Extra")),
+      h("div.item-main", {}, h("div.item-title", {}, m.descrizione || "Extra"),
+        m.data ? h("div.item-sub", {}, "arrivato il " + arrivo(m.data)) : null),
       h("div.item-amt", { style: { color: C.amber } }, "+" + M.fmtEur(m.importo)))),
     h("button.btn.wide", { onclick: () => addExtra(y, rerender) }, "＋ Aggiungi extra dell'anno")),
     h("div.sub-title", {}, "Nei totali dell'anno conta:"),
@@ -163,6 +164,20 @@ function annualCard(y, an, movs, rerender) {
           v == null ? "non conta" : kind === "add" && !v ? "—" : M.fmtEur(v, true)))))))));
 }
 
+/** Data di arrivo di un'entrata dell'anno, «gg/mm» (l'anno è quello della pagina). */
+function arrivo(iso) { return M.fmtDate(String(iso).slice(0, 10)).slice(0, 5); }
+
+/** Data proposta per una nuova entrata dell'anno: oggi se è l'anno in corso, altrimenti il 31/12. */
+function arrivoProposto(y) { const t = M.todayIso(); return t.startsWith(`${y}-`) ? t : `${y}-12-31`; }
+
+/** Campo «Arrivata il» per le entrate dell'anno: la data vera di quando sono arrivate (contano lo stesso solo
+ *  nei totali dell'anno). Fuori dall'anno della pagina non si accetta. */
+function arrivoField(y, iso) {
+  const f = dateField(iso || arrivoProposto(y), { required: true });
+  return { el: h("label.field", {}, h("span", {}, "Arrivata il"), f),
+    read: () => (f.value && f.value.startsWith(`${y}-`) ? f.value : null) };
+}
+
 function amountSheet(title, cur, onSave, extra) {
   const s = sheet(title);
   const inp = h("input", { type: "text", inputmode: "decimal", value: cur ? String(cur).replace(".", ",") : "", placeholder: "0,00" });
@@ -172,30 +187,40 @@ function amountSheet(title, cur, onSave, extra) {
     const v = inp.value.trim() ? M.parseAmount(inp.value) : 0;
     if (v == null || v < 0) { err.textContent = "Importo non valido."; return; }
     const d = extra?.read?.();
+    if (extra?.check && !extra.check()) { err.textContent = extra.checkMsg; return; }
     busy(b, onSave(v, d).then(() => { toast("Salvato ✓", "ok"); s.close(); }).catch((e) => { err.textContent = e.message; }));
   };
-  fill(s.body, extra?.el || null, h("label.field", {}, h("span", {}, "Importo €"), inp), err, h("div.row.gap.actions", {}, b));
+  fill(s.body, extra?.el || null, h("label.field", {}, h("span", {}, "Importo €"), inp), extra?.after || null, err,
+    h("div.row.gap.actions", {}, b));
   setTimeout(() => inp.focus(), 300);
 }
 
 function editStip(y, cat, cur, rerender) {
+  const a = arrivoField(y, cur?.data);
   amountSheet(`${cat} ${y}`, cur?.importo, async (v) => {
+    const data = a.read();
     if (cur && !v) await D.deleteMov("personal", y, cur.id);
-    else if (cur) { if (Math.abs(cur.importo - v) >= 0.005) await D.editMov("personal", y, cur.id, { importo: v }); }
-    else if (v) await D.addMov("personal", { data: `${y}-12-31`, tipo: M.T.STIPENDIO, importo: v, categoria: cat,
+    else if (cur) {
+      const ch = {};
+      if (Math.abs(cur.importo - v) >= 0.005) ch.importo = v;
+      if (data !== String(cur.data).slice(0, 10)) ch.data = data;
+      if (Object.keys(ch).length) await D.editMov("personal", y, cur.id, ch);
+    } else if (v) await D.addMov("personal", { data, tipo: M.T.STIPENDIO, importo: v, categoria: cat,
       sottocategoria: "", descrizione: `${cat} ${y}`, metodo: "", note: "", origine: M.ORIGINE_ANNUALE });
     rerender();
-  });
+  }, { after: a.el, check: () => a.read() != null, checkMsg: `Data non valida: deve essere nel ${y}.` });
 }
 
 function addExtra(y, rerender) {
   const d = h("input", { type: "text", placeholder: "es. Regalo" });
+  const a = arrivoField(y, null);
   amountSheet(`Extra del ${y}`, null, async (v, descr) => {
     if (!v) return;
-    await D.addMov("personal", { data: `${y}-12-31`, tipo: M.T.ENTRATA, importo: v, categoria: M.CAT_EXTRA_ANNO,
+    await D.addMov("personal", { data: a.read(), tipo: M.T.ENTRATA, importo: v, categoria: M.CAT_EXTRA_ANNO,
       sottocategoria: "", descrizione: descr || "Extra dell'anno", metodo: "", note: "", origine: M.ORIGINE_ANNUALE });
     rerender();
-  }, { el: h("label.field", {}, h("span", {}, "Descrizione"), d), read: () => d.value.trim() });
+  }, { el: h("label.field", {}, h("span", {}, "Descrizione"), d), read: () => d.value.trim(), after: a.el,
+    check: () => a.read() != null, checkMsg: `Data non valida: deve essere nel ${y}.` });
 }
 
 function medieCard(movs, y) {

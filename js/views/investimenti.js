@@ -4,7 +4,7 @@
 import * as D from "../data.js";
 import * as M from "../model.js";
 import { h, C, fill, bars } from "../ui.js";
-import { patrimonioCard } from "./funzioni.js";
+import { micheleCards } from "./andamento.js";
 import { view as meseView } from "./mese.js";
 
 const K_LINK = "cf.investLink";
@@ -208,12 +208,11 @@ export function render(root, rerender, go) {
     h("div.legend", {}, h("i", { style: { color: C.green } }, "■ "), "incassi", h("i", { style: { color: C.red } }, "  ■ "),
       "bolli e costi — tocca un mese per aprirlo"));
 
-  // lo storico del patrimonio mese per mese sta qui (prima era in Panoramica), come sul PC
-  const storia = patrimonioCard(view.extra);
-  if (storia) storia.dataset.keep = "";
+  // andamento (stile C come sul PC): grafico e aggiornamenti subito sotto i pilastri
+  const andamento = micheleCards(view.extra, rerender);
   // (niente più «Il file, foglio per foglio», come sul PC)
   if (strumenti) strumenti.dataset.keep = "";
-  fill(root, big, pil, strumenti, mesi, scad, head, incassi, storia, linkCard(rerender));
+  fill(root, big, pil, ...andamento, strumenti, mesi, scad, head, incassi, linkCard(rerender));
 }
 
 

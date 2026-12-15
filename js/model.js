@@ -895,3 +895,74 @@ export function cercaTotali(rows) {
   }
   return { spese: Math.round(spese * 100) / 100, entrate: Math.round(entrate * 100) / 100, n: rows.length };
 }
+
+// ---------------------------------------------------------------- andamento del patrimonio (core/andamento.py)
+export const PERIODI = [["6m", "6 mesi", 183], ["1a", "1 anno", 366], ["tutto", "Tutto", null]];
+const isoDay = (v) => String(v || "").slice(0, 10);
+/** Il giorno del punto: quando è stato letto (le righe mensili di prima hanno come data il 1° del mese). */
+export const giornoPunto = (r) => isoDay(r.aggiornato) || isoDay(r.data) || null;
+const totPunto = (r, conExtra) => (conExtra && r.totale_extra != null ? Number(r.totale_extra)
+  : r.totale != null ? Number(r.totale) : null);
+/** Punti di Michele, dal più vecchio: {giorno, totale, variazione, riga}; un punto per giorno (l'ultimo letto). */
+export function andamentoPunti(rows, conExtra = false) {
+  const per = new Map();
+  for (const r of rows || []) {
+    const g = giornoPunto(r);
+    if (!g || totPunto(r, conExtra) == null) continue;
+    const cur = per.get(g);
+    if (!cur || String(r.aggiornato || "") >= String(cur.aggiornato || "")) per.set(g, r);
+  }
+  const out = [];
+  let prev = null;
+  for (const g of [...per.keys()].sort()) {
+    const v = pyRound2(totPunto(per.get(g), conExtra));
+    out.push({ giorno: g, totale: v, variazione: prev == null ? null : pyRound2(v - prev), riga: per.get(g) });
+    prev = v;
+  }
+  return out;
+}
+/** I punti del periodo, con quello subito prima (la linea parte dal bordo). */
+export function nelPeriodo(pts, periodo, oggi = todayIso()) {
+  const giorni = (PERIODI.find(([k]) => k === periodo) || [])[2];
+  if (!giorni) return pts.slice();
+  const da = new Date(Date.parse(oggi + "T00:00:00Z") - giorni * 864e5).toISOString().slice(0, 10);
+  let i = pts.findIndex((p) => p.giorno >= da);
+  if (i < 0) i = pts.length;
+  return pts.slice(Math.max(0, i - 1));
+}
+// Tania: conti e saldi scritti a mano
+export const contiAttivi = (conti) => (conti || []).filter((c) => c.attivo !== false && String(c.nome || "").trim());
+export const saldoId = (giorno, contoId) => `sal${giorno.replaceAll("-", "")}${contoId}`;
+/** Punti di Tania: la somma dei saldi di ogni giorno, con i conti. */
+export function saldiPunti(saldi) {
+  const per = new Map();
+  for (const s of saldi || []) {
+    const d = isoDay(s.data);
+    if (!d || s.saldo == null) continue;
+    if (!per.has(d)) per.set(d, {});
+    per.get(d)[s.conto || "?"] = pyRound2(Number(s.saldo));
+  }
+  const out = [];
+  let prev = null;
+  for (const d of [...per.keys()].sort()) {
+    const v = pyRound2(Object.values(per.get(d)).reduce((a, x) => a + x, 0));
+    out.push({ giorno: d, totale: v, variazione: prev == null ? null : pyRound2(v - prev), conti: per.get(d) });
+    prev = v;
+  }
+  return out;
+}
+/** L'ultimo saldo di ogni conto (per ID del conto). */
+export function ultimiSaldi(saldi) {
+  const out = {};
+  for (const s of saldi || []) {
+    const d = isoDay(s.data), cid = s.conto_id;
+    if (!d || !cid || s.saldo == null) continue;
+    if (!out[cid] || d >= out[cid][0]) out[cid] = [d, pyRound2(Number(s.saldo))];
+  }
+  return Object.fromEntries(Object.entries(out).map(([k, [, v]]) => [k, v]));
+}
+/** Le righe del foglio «Saldi» per un aggiornamento: una per ogni conto in uso che ha una cifra. */
+export function righeSaldi(conti, valori, giorno) {
+  return contiAttivi(conti).filter((c) => valori[c.id] != null).map((c) => ({
+    data: giorno, conto: String(c.nome).trim(), saldo: pyRound2(Number(valori[c.id])), conto_id: c.id, id: saldoId(giorno, c.id) }));
+}

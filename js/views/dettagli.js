@@ -9,6 +9,7 @@ import { comuneSummary } from "./home.js";
 import { obiettiviCard, obiettiviStati } from "./funzioni.js";
 import { scadenzeCard } from "./mensile.js";
 import * as Inv from "./investimenti.js";
+import * as And from "./andamento.js";
 
 const ymNow = () => { const t = M.todayIso(); return [Number(t.slice(0, 4)), Number(t.slice(5, 7))]; };
 
@@ -16,7 +17,7 @@ const ymNow = () => { const t = M.todayIso(); return [Number(t.slice(0, 4)), Num
 export const PAGES = {
   get mese() { return D.isMichele() ? "Il mio mese" : "Mese per mese"; },
   anno: "Panoramica", comuni: "Spese comuni", eventi: "Eventi", obiettivi: "Obiettivi",
-  scadenze: "Scadenze", investimenti: "Patrimonio",
+  scadenze: "Scadenze", investimenti: "Patrimonio", patrimonio: "Patrimonio",
 };
 
 function row(id, icon, bg, title, sub, val, color, go) {
@@ -56,6 +57,8 @@ export function render(root, rerender, go) {
       row("anno", "📊", "#16352A", "Panoramica", D.isMichele() ? "grafico, tabella dei mesi" : "tasse, soglia, mesi",
         M.fmtEur(yr, true).replace(",00 €", " €"), yr >= 0 ? C.green : C.red, go),
       Inv.available() ? (() => { const s = Inv.summary(); return row("investimenti", "🏦", "#16352A", "Patrimonio",
+        s.sub, s.text, C.green, go); })() : null,
+      !D.isMichele() ? (() => { const s = And.summaryTania(); return row("patrimonio", "🏦", "#16352A", "Patrimonio",
         s.sub, s.text, C.green, go); })() : null),
     cs ? group(other ? `INSIEME A ${other.toUpperCase()}` : "SPESE COMUNI",
       row("comuni", "🤝", "#2A1E44", "Spese comuni", "voci, rimborsi, chiudi il mese", cs.text, cs.color, go)) : null,
@@ -76,6 +79,7 @@ export function renderPage(id, root, rerender, go) {
   if (id === "obiettivi") return obiettivi(root, rerender);
   if (id === "scadenze") return scadenze(root, rerender);
   if (id === "investimenti") return Inv.render(root, rerender, go);
+  if (id === "patrimonio") return And.renderTania(root, rerender);
   return null;
 }
 

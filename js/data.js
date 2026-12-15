@@ -480,7 +480,7 @@ export function addCategory(kind, year, row) {
 export const settingOf = (key, comune = false) => M.setting(comune ? comuneInfo() || {} : personalInfo(), key);
 export const feature = (key, comune = false) => !!settingOf(key, comune);
 // elenchi con la data: stanno nel file del loro anno (si prendono tutti); gli altri dal file più recente
-const DATATE = { personal: ["versamenti", "patrimonio", "tasse_versate"], comune: ["versamenti"] };
+const DATATE = { personal: ["versamenti", "patrimonio", "tasse_versate", "saldi"], comune: ["versamenti"] };
 /** Un elenco (obiettivi, versamenti, patrimonio, tasse…), con le voci mandate dal telefono già dentro. */
 export function lista(kind, key) {
   let rows = DATATE[kind].includes(key) ? yearsOf(kind).flatMap((y) => fileData(kind, y)?.[key] || [])
