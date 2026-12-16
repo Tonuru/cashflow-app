@@ -6,7 +6,7 @@ import { h, C, fill } from "../ui.js";
 import { vociSheet } from "../forms.js";
 import * as Mese from "./mese.js";
 import { comuneSummary } from "./home.js";
-import { obiettiviCard, obiettiviStati } from "./funzioni.js";
+import * as Salv from "./salvadanai.js";
 import { scadenzeCard } from "./mensile.js";
 import * as Inv from "./investimenti.js";
 import * as And from "./andamento.js";
@@ -16,7 +16,7 @@ const ymNow = () => { const t = M.todayIso(); return [Number(t.slice(0, 4)), Num
 // stessi nomi del programma sul PC («Il mio mese» per Michele, «Spese comuni», «Patrimonio»)
 export const PAGES = {
   get mese() { return D.isMichele() ? "Il mio mese" : "Mese per mese"; },
-  anno: "Panoramica", comuni: "Spese comuni", eventi: "Eventi", obiettivi: "Obiettivi",
+  anno: "Panoramica", comuni: "Spese comuni", eventi: "Eventi", obiettivi: "Salvadanai",
   scadenze: "Scadenze", investimenti: "Patrimonio", patrimonio: "Patrimonio",
 };
 
@@ -44,7 +44,7 @@ export function render(root, rerender, go) {
   const [y, m] = ymNow();
   const cs = comuneSummary();
   const evs = M.eventiElenco(D.allMovsEveryYear());
-  const obs = obiettiviStati("personal").concat(obiettiviStati("comune"));
+  const sv = Salv.summary();
   const sc = (D.scadenze() || []).filter((x) => x.attiva !== false && x.data).sort((a, b) => a.data.localeCompare(b.data));
   const due = M.scadenzeDue(D.scadenze());
   const yr = yearRimane(y);
@@ -65,9 +65,7 @@ export function render(root, rerender, go) {
     group("ALTRO",
       row("eventi", "🎒", "#1E2D4A", "Eventi", evs.length ? evs.slice(0, 2).map((e) => e.nome).join(" · ") : "nessuna etichetta usata",
         evs.length ? M.fmtEur(evs[0].spese).replace(",00 €", " €") : null, null, go),
-      row("obiettivi", "🐷", "#16352A", "Obiettivi",
-        obs.length ? obs.slice(0, 2).map(({ o, st }) => `${o.nome}${st.obiettivo ? ` ${st.pct.toFixed(0)}%` : ""}`).join(" · ")
-          : "nessun obiettivo attivo", null, null, go),
+      row("obiettivi", "🐷", "#16352A", "Salvadanai", sv.sub, sv.text || null, C.green, go),
       row("scadenze", "⏰", "#3A2E14", "Scadenze",
         sc.length ? `${sc[0].nome} · ${M.fmtDate(sc[0].data).slice(0, 5)}` : "nessuna scadenza",
         due.length ? String(due.length) : null, C.amber, go)));
@@ -76,7 +74,7 @@ export function render(root, rerender, go) {
 // ---------------------------------------------------------------- pagine piccole
 export function renderPage(id, root, rerender, go) {
   if (id === "eventi") return eventi(root, rerender);
-  if (id === "obiettivi") return obiettivi(root, rerender);
+  if (id === "obiettivi") return Salv.render(root, rerender);
   if (id === "scadenze") return scadenze(root, rerender);
   if (id === "investimenti") return Inv.render(root, rerender, go);
   if (id === "patrimonio") return And.renderTania(root, rerender);
@@ -94,13 +92,6 @@ function eventi(root, rerender) {
     h("i", { style: { background: cols[c] || "#9AA3AE" } }), `${c} ${M.fmtEur(v).replace(",00 €", " €")}`)))))
     : h("div.card.center", { "data-keep": "" }, h("p.muted", {}, "Nessun evento. Quando aggiungi una spesa scrivi un'etichetta "
       + "(es. «Viaggio Lisbona»): le spese con la stessa etichetta si sommano qui, anche se sono in mesi diversi.")));
-}
-
-function obiettivi(root, rerender) {
-  const a = obiettiviCard("personal", rerender), b = obiettiviCard("comune", rerender);
-  for (const c of [a, b]) if (c) c.dataset.keep = "";
-  fill(root, a, b, !a && !b ? h("div.card.center", { "data-keep": "" }, h("p.muted", {},
-    "Nessun obiettivo attivo. Gli obiettivi si creano dal PC (Panoramica → Obiettivi → Gestisci).")) : null);
 }
 
 function scadenze(root, rerender) {

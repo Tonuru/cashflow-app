@@ -9,6 +9,7 @@ import { moneyHero, pctShort, catsCard, vociCard, openFolds, keepOpen, pageTabs,
 import { fisseCard, budgetCard, scadenzeCard } from "./mensile.js";
 import { seduteCard, sogliaCard, tasseCard } from "./funzioni.js";
 import { semaforoLine } from "../semafori.js";
+import { rigaPanoramica } from "./salvadanai.js";
 
 const eduMonths = new Set();   // mesi in cui Tania ha acceso l'Educativa (solo finché l'app è aperta)
 const nextMonth = (y, m) => (m === 12 ? [y + 1, 1] : [y, m + 1]);
@@ -224,6 +225,8 @@ export function renderAnno(root, rerender, view, goMonth) {
   // fascia verde come «Mese per mese» (A1) e schede (A3)
   const hero = moneyHero(`Nel ${y} ti rimane · entrate − spese`, tot.rim, tot.ent, tot.spe,
     [["Entrato", M.fmtEur(tot.ent)], ["Uscito", M.fmtEur(tot.spe)], ["Al mese", nmesi ? M.fmtEur(tot.rim / nmesi, true) : "—"]]);
+  const svRiga = rigaPanoramica(y, tot.rim);
+  if (svRiga) hero.append(svRiga);
   const [tabs, tab] = pageTabs([["mesi", "Mesi"], ["professione", "Professione"], ["categorie", "Categorie"], ["anni", "Anni"]],
     view, rerender);
 

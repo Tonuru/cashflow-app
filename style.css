@@ -615,3 +615,20 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 8px 0 12px; 
 .and-frow.tolto { opacity: .45; } .and-v { text-align: right; } .and-x { min-height: 40px; padding: 8px 10px; }
 .and-ftot { padding: 10px 2px; font-size: 17px; }
 .mhero .btn.wide { margin-top: 12px; }
+/* Salvadanai «A · Barra divisa a colori» (come sul PC, pages/salvadanai.py) */
+.sv-hero { background: linear-gradient(135deg, #0E5A45, #1D5B78 55%, #3A2E7A); border: 1px solid rgba(255,255,255,.10); }
+.sv-sub { font-size: 12px; opacity: .8; margin-top: 2px; }
+.sv-stack { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: rgba(255,255,255,.2); margin: 12px 0 8px; }
+.sv-stack i { display: block; height: 100%; }
+.sv-lib span { font-size: 13px; opacity: .9; } .sv-lib b { font-size: 22px; font-weight: 800; }
+.card.sv-card { border-left: 4px solid var(--c, var(--accent)); margin: 8px 0; }
+.sv-h { display: flex; align-items: center; gap: 8px; }
+.sv-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-tag { font-size: 11px; padding: 2px 8px; border-radius: 9px; background: #1E2D4A; color: #9EC0FF; white-space: nowrap; }
+.sv-tag.com { background: #3A2440; color: #F3A6D8; }
+.sv-v { margin: 6px 0 6px; } .sv-v b { font-size: 22px; font-weight: 800; } .sv-v span { font-size: 13px; }
+.sv-bar { display: flex; height: 10px; border-radius: 5px; background: #2A323E; overflow: hidden; margin-bottom: 6px; }
+.sv-bar i { display: block; height: 100%; }
+.sv-parti { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 4px; }
+.sv-parti i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; }
+.sv-pan { margin-top: 8px; font-size: 12.5px; background: rgba(255,255,255,.14); border-radius: 10px; padding: 6px 10px; text-align: center; }

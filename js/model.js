@@ -569,13 +569,13 @@ export function obiettivoStato(o, versamenti, rimane = {}, today = todayIso()) {
   let auto = 0;
   const autoMesi = [];
   if (modo === "fisso" && val) {
-    for (let n = start; n <= cur; n++) { auto += val; autoMesi.push(val); }
+    for (let n = start; n <= cur; n++) { auto += val; autoMesi.push([...fromYmN(n), val]); }
   } else if (modo === "percentuale" && val) {
     for (let n = start; n < cur; n++) {
       const [y, m] = fromYmN(n);
       const v = pyRound2(Math.max(0, Number(rimane[ymKey(y, m)] || 0)) * val / 100);
       auto += v;
-      autoMesi.push(v);
+      autoMesi.push([y, m, v]);
     }
   }
   const saved = pyRound2(Number(o.iniziale || 0) + versTot + auto);
@@ -590,7 +590,7 @@ export function obiettivoStato(o, versamenti, rimane = {}, today = todayIso()) {
   const elapsed = cur - start + 1;
   const manualRate = elapsed > 0 ? versTot / elapsed : 0;
   let rate = modo === "fisso" ? val + manualRate
-    : modo === "percentuale" ? (autoMesi.length ? autoMesi.reduce((a, b) => a + b, 0) / autoMesi.length : 0) + manualRate
+    : modo === "percentuale" ? (autoMesi.length ? autoMesi.reduce((a, b) => a + b[2], 0) / autoMesi.length : 0) + manualRate
       : manualRate;
   rate = pyRound2(rate);
   let previsione = null, inTempo = null;
@@ -603,7 +603,7 @@ export function obiettivoStato(o, versamenti, rimane = {}, today = todayIso()) {
   } else if (target && o.entro) inTempo = false;
   return { risparmiato: saved, versato: pyRound2(versTot), automatico: pyRound2(auto), obiettivo: target, manca: rest,
     pct: Math.round(pct * 10) / 10, mesi_rimasti: mesiLeft, al_mese: alMese, ritmo: rate, previsione,
-    in_tempo: inTempo, raggiunto: !!target && rest <= 0, versamenti: vers };
+    in_tempo: inTempo, raggiunto: !!target && rest <= 0, versamenti: vers, auto_mesi: autoMesi };
 }
 export function previsioneText(st) {
   if (st.raggiunto) return "Obiettivo raggiunto! 🎉";
@@ -965,4 +965,65 @@ export function ultimiSaldi(saldi) {
 export function righeSaldi(conti, valori, giorno) {
   return contiAttivi(conti).filter((c) => valori[c.id] != null).map((c) => ({
     data: giorno, conto: String(c.nome).trim(), saldo: pyRound2(Number(valori[c.id])), conto_id: c.id, id: saldoId(giorno, c.id) }));
+}
+
+// ---------------------------------------------------------------- salvadanai (core/salvadanai.py)
+export const SALVADANAI_COLORI = ["#4C8DFF", "#F5B83D", "#8B5CF6", "#0EA5E9", "#F97316", "#14B8A6", "#EAB308", "#A3E635"];
+export const SALVADANAIO_COMUNE = "#E879C6";
+export const SALVADANAI_LIBERI = "#3DD68C";
+const COLLEGATI = ["buonipostaliperliquidita", "buonipostaliperfondodiemergenza"];
+const normNome = (s) => String(s || "").toLowerCase().replace(/à/g, "a").replace(/[èé]/g, "e").replace(/ù/g, "u").replace(/[^a-z0-9]/g, "");
+/** Michele: i conti del foglio «Conti Correnti» (riepilogo del file Investimenti), senza quelli collegati ai buoni. */
+export function salvadanaiContiMichele(iv) {
+  return ((iv && iv.conti) || []).filter((c) => (c.banca || "").trim() && !COLLEGATI.includes(normNome(c.banca)) && c.saldo != null)
+    .map((c) => ({ id: c.banca.trim(), nome: c.banca.trim(), saldo: pyRound2(c.saldo) }));
+}
+/** Tania: i conti in uso con l'ultimo saldo scritto. */
+export function salvadanaiContiTania(conti, saldi) {
+  const u = ultimiSaldi(saldi);
+  return contiAttivi(conti).map((c) => ({ id: c.id, nome: c.nome.trim(), saldo: u[c.id] ?? null }));
+}
+export function salvadanaiScelti(info) {
+  let v = info?.salvadanai_conti;
+  if (typeof v === "string") v = v.split(";");
+  return (v || []).map((x) => String(x).trim()).filter(Boolean);
+}
+export function salvadanaiTotale(conti, ids = []) {
+  let usa = conti.filter((c) => c.saldo != null);
+  if (ids.length) { const sc = usa.filter((c) => ids.includes(c.id)); if (sc.length) usa = sc; }
+  return usa.length ? pyRound2(usa.reduce((a, c) => a + c.saldo, 0)) : null;
+}
+export function quotaMia(info, me) {
+  info = info || {};
+  let qa = Number(info.quota_a == null || info.quota_a === "" ? 50 : info.quota_a) / 100;
+  if (!Number.isFinite(qa)) qa = 0.5;
+  qa = Math.min(1, Math.max(0, qa));
+  return me === info.persona_a ? qa : me === info.persona_b ? 1 - qa : 0.5;
+}
+export function salvadanaioAnno(st, anno, me = null, quota = 1) {
+  const vers = st.versamenti.filter((v) => v.data && Number(String(v.data).slice(0, 4)) === anno && (me == null || (v.chi || "") === me))
+    .reduce((a, v) => a + Number(v.importo || 0), 0);
+  const auto = (st.auto_mesi || []).filter((x) => x[0] === anno).reduce((a, x) => a + x[2], 0);
+  return pyRound2(vers + auto * quota);
+}
+/** Come salvadanai.riepilogo: personali/comuni = [{o, st}]. */
+export function salvadanaiRiepilogo(tot, personali, comuni, me = "", quota = 0.5, anno = Number(todayIso().slice(0, 4))) {
+  const voci = personali.map(({ o, st }, i) => ({ id: o.id, nome: o.nome || "Salvadanaio", comune: false,
+    colore: SALVADANAI_COLORI[i % SALVADANAI_COLORI.length], mio: st.risparmiato, dentro: st.risparmiato,
+    obiettivo: st.obiettivo, pct: st.pct, anno: salvadanaioAnno(st, anno), mia: null, altra: null, o, st }));
+  for (const { o, st } of comuni) {
+    const mie = st.versamenti.filter((v) => (v.chi || "") === me).reduce((a, v) => a + Number(v.importo || 0), 0);
+    const mia = pyRound2(mie + (st.risparmiato - st.versato) * quota);
+    voci.push({ id: o.id, nome: o.nome || "Salvadanaio", comune: true, colore: SALVADANAIO_COMUNE, mio: mia,
+      dentro: st.risparmiato, obiettivo: st.obiettivo, pct: st.pct, anno: salvadanaioAnno(st, anno, me, quota),
+      mia, altra: pyRound2(st.risparmiato - mia), o, st });
+  }
+  const messi = pyRound2(voci.reduce((a, v) => a + v.mio, 0));
+  return { totale: tot, voci, messi, liberi: tot != null ? pyRound2(tot - messi) : null, anno,
+    anno_messi: pyRound2(voci.reduce((a, v) => a + v.anno, 0)) };
+}
+export function salvadanaiBarra(r) {
+  const out = r.voci.filter((v) => v.mio > 0).map((v) => [v.nome, v.mio, v.colore]);
+  if (r.liberi != null && r.liberi > 0) out.push(["Liberi", r.liberi, SALVADANAI_LIBERI]);
+  return out;
 }

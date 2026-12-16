@@ -7,6 +7,7 @@ import { vociSheet } from "../forms.js";
 import { MODI, setMode, view as meseView, openMov } from "./mese.js";
 import { yearsPicker } from "./parts.js";
 import * as Tania from "./tania.js";
+import { rigaPanoramica } from "./salvadanai.js";
 
 export const view = { y: new Date().getFullYear(), inc13: true, incex: true, netM: false, netY: false, tab: "mesi" };
 try { view.tab = sessionStorage.getItem("cf.ptab") || "mesi"; } catch { /* */ }
@@ -35,7 +36,8 @@ export function render(root, rerender, goMonth) {
     h("div.mh-v", {}, M.fmtEur(rv, true)),
     h("div.mh-split", {}, h("i", { style: { width: `${spentPct.toFixed(1)}%` } })),
     h("div.mh-chips", {}, chip("Entrato", M.fmtEur(en)), chip("Uscito", M.fmtEur(tot.sp)),
-      chip("Al mese", nmesi ? M.fmtEur(rv / nmesi, true) : "—")));
+      chip("Al mese", nmesi ? M.fmtEur(rv / nmesi, true) : "—")),
+    rigaPanoramica(y, rv));
   const seg = h("div.seg.mseg", {}, ["Stipendio", "+ Investimenti", "Tutto"].map((name, i) =>
     h("button" + (i === mode ? ".on" : ""), { onclick: () => { setMode(i); rerender(); } }, name)));
 

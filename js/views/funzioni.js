@@ -22,7 +22,7 @@ function rimaneMap(start) {
   return out;
 }
 
-const modoText = (o) => o.modo === "fisso" ? `${M.fmtEur(o.valore)} al mese`
+export const modoText = (o) => o.modo === "fisso" ? `${M.fmtEur(o.valore)} al mese`
   : o.modo === "percentuale" ? `${Number(o.valore || 0).toFixed(0)}% di quello che rimane ogni mese` : "versamenti a mano";
 
 /** Gli obiettivi attivi con il loro stato (per la home e i Dettagli). */
@@ -47,7 +47,7 @@ export function obiettiviCard(kind, rerender) {
   const starts = items.filter((o) => o.modo === "percentuale" && o.dal).map((o) => o.dal).sort();
   const rim = starts.length && !comune ? rimaneMap(starts[0]) : {};
   return h("div.card", { "data-fold": comune ? "obiettivi-comuni" : "obiettivi" },
-    h("div.card-title", {}, comune ? "🐷 Obiettivi comuni" : "🐷 Obiettivi di risparmio"),
+    h("div.card-title", {}, comune ? "🐷 Salvadanai comuni" : "🐷 Salvadanai"),
     h("div.fx-list", {}, items.map((o) => {
       const st = M.obiettivoStato(o, vers, rim);
       const col = st.in_tempo ? C.green : st.in_tempo === false ? C.amber : C.muted || "#888";
@@ -62,13 +62,13 @@ export function obiettiviCard(kind, rerender) {
         st.obiettivo ? bar(st.risparmiato, st.obiettivo, C.green) : null,
         h("div.small.muted", {}, bits.join(" · ")),
         h("div.row.between", {}, h("span.small", { style: { color: col } }, M.previsioneText(st)),
-          h("button.btn.small-btn.primary", { type: "button", onclick: () => versaSheet(kind, o, rerender) }, "＋ Versa")));
+          h("button.btn.small-btn.primary", { type: "button", onclick: () => versaSheet(kind, o, rerender) }, "＋ Metti")));
     })),
-    h("div.muted.small", {}, "I versamenti non sono spese: contano solo per l'obiettivo. Gli obiettivi si creano dal PC."));
+    h("div.muted.small", {}, "Non sono spese: i soldi restano sul conto. I salvadanai si creano dal PC."));
 }
 
-function versaSheet(kind, o, rerender) {
-  const s = sheet(`Versamento · ${o.nome}`);
+export function versaSheet(kind, o, rerender) {
+  const s = sheet(`Metti nel salvadanaio · ${o.nome}`);
   const fData = dateField(M.todayIso());
   const fImp = amountInput("es. 100");
   const fPrel = h("input", { type: "checkbox" });
@@ -80,13 +80,13 @@ function versaSheet(kind, o, rerender) {
     if (!v) { err.textContent = "Scrivi l'importo."; return; }
     D.addItem(kind, "versamenti", { data: fData.value || M.todayIso(), obiettivo: o.id, nome: o.nome,
       importo: fPrel.checked ? -Math.abs(v) : Math.abs(v), chi: kind === "comune" ? D.meInComune() : "", note: fNote.value.trim() });
-    toast("Versamento salvato ✓", "ok");
+    toast("Salvadanaio aggiornato ✓", "ok");
     s.close();
     rerender();
   })());
   fill(s.body, semaforoLine(kind),
     h("div.grid2", {}, h("div.field", {}, h("span", {}, "Data"), fData), h("label.field", {}, h("span", {}, "Importo €"), fImp)),
-    h("label.check", {}, fPrel, " È un prelievo (soldi tolti dall'obiettivo)"),
+    h("label.check", {}, fPrel, " Li ho usati o tolti (la cifra esce dal salvadanaio)"),
     h("label.field", {}, h("span", {}, "Nota"), fNote), err, b);
   setTimeout(() => fImp.focus(), 300);
 }
