@@ -971,12 +971,14 @@ export function righeSaldi(conti, valori, giorno) {
 export const SALVADANAI_COLORI = ["#4C8DFF", "#F5B83D", "#8B5CF6", "#0EA5E9", "#F97316", "#14B8A6", "#EAB308", "#A3E635"];
 export const SALVADANAIO_COMUNE = "#E879C6";
 export const SALVADANAI_LIBERI = "#3DD68C";
+export const SALVADANAI_FONDO = "#94A3B8";
 const COLLEGATI = ["buonipostaliperliquidita", "buonipostaliperfondodiemergenza"];
 const normNome = (s) => String(s || "").toLowerCase().replace(/à/g, "a").replace(/[èé]/g, "e").replace(/ù/g, "u").replace(/[^a-z0-9]/g, "");
-/** Michele: i conti del foglio «Conti Correnti» (riepilogo del file Investimenti), senza quelli collegati ai buoni. */
+/** Michele: i conti del foglio «Conti Correnti» (riepilogo del file Investimenti), senza quelli collegati ai buoni;
+ *  fondo = conto nel 2° pilastro (Fondo di emergenza). */
 export function salvadanaiContiMichele(iv) {
   return ((iv && iv.conti) || []).filter((c) => (c.banca || "").trim() && !COLLEGATI.includes(normNome(c.banca)) && c.saldo != null)
-    .map((c) => ({ id: c.banca.trim(), nome: c.banca.trim(), saldo: pyRound2(c.saldo) }));
+    .map((c) => ({ id: c.banca.trim(), nome: c.banca.trim(), saldo: pyRound2(c.saldo), fondo: c.pilastro === "fondo" }));
 }
 /** Tania: i conti in uso con l'ultimo saldo scritto. */
 export function salvadanaiContiTania(conti, saldi) {
@@ -988,10 +990,19 @@ export function salvadanaiScelti(info) {
   if (typeof v === "string") v = v.split(";");
   return (v || []).map((x) => String(x).trim()).filter(Boolean);
 }
+/** I conti con un saldo che contano: quelli scelti (tutti se la scelta è vuota o non ne trova nessuno). */
+export function salvadanaiUsati(conti, ids = []) {
+  const usa = conti.filter((c) => c.saldo != null);
+  if (ids.length) { const sc = usa.filter((c) => ids.includes(c.id)); if (sc.length) return sc; }
+  return usa;
+}
 export function salvadanaiTotale(conti, ids = []) {
-  let usa = conti.filter((c) => c.saldo != null);
-  if (ids.length) { const sc = usa.filter((c) => ids.includes(c.id)); if (sc.length) usa = sc; }
+  const usa = salvadanaiUsati(conti, ids);
   return usa.length ? pyRound2(usa.reduce((a, c) => a + c.saldo, 0)) : null;
+}
+/** La parte del totale nel fondo di emergenza (2° pilastro). */
+export function salvadanaiFondo(conti, ids = []) {
+  return pyRound2(salvadanaiUsati(conti, ids).filter((c) => c.fondo).reduce((a, c) => a + c.saldo, 0));
 }
 export function quotaMia(info, me) {
   info = info || {};
@@ -1007,7 +1018,7 @@ export function salvadanaioAnno(st, anno, me = null, quota = 1) {
   return pyRound2(vers + auto * quota);
 }
 /** Come salvadanai.riepilogo: personali/comuni = [{o, st}]. */
-export function salvadanaiRiepilogo(tot, personali, comuni, me = "", quota = 0.5, anno = Number(todayIso().slice(0, 4))) {
+export function salvadanaiRiepilogo(tot, personali, comuni, me = "", quota = 0.5, anno = Number(todayIso().slice(0, 4)), fondoTot = 0) {
   const voci = personali.map(({ o, st }, i) => ({ id: o.id, nome: o.nome || "Salvadanaio", comune: false,
     colore: SALVADANAI_COLORI[i % SALVADANAI_COLORI.length], mio: st.risparmiato, dentro: st.risparmiato,
     obiettivo: st.obiettivo, pct: st.pct, anno: salvadanaioAnno(st, anno), mia: null, altra: null, o, st }));
@@ -1019,11 +1030,18 @@ export function salvadanaiRiepilogo(tot, personali, comuni, me = "", quota = 0.5
       mia, altra: pyRound2(st.risparmiato - mia), o, st });
   }
   const messi = pyRound2(voci.reduce((a, v) => a + v.mio, 0));
-  return { totale: tot, voci, messi, liberi: tot != null ? pyRound2(tot - messi) : null, anno,
+  // pilastri di Coletti: i salvadanai si prendono prima dalla liquidità, solo il resto dal fondo di emergenza
+  const fondo = tot != null ? pyRound2(Math.max(0, fondoTot || 0)) : 0;
+  const liquidita = tot != null ? pyRound2(tot - fondo) : null;
+  const dalFondo = tot != null ? pyRound2(Math.min(fondo, Math.max(0, messi - liquidita))) : 0;
+  return { totale: tot, liquidita, fondo, voci, messi, dal_fondo: dalFondo,
+    liberi: tot != null ? pyRound2(liquidita - messi + dalFondo) + 0 : null, anno,
     anno_messi: pyRound2(voci.reduce((a, v) => a + v.anno, 0)) };
 }
 export function salvadanaiBarra(r) {
   const out = r.voci.filter((v) => v.mio > 0).map((v) => [v.nome, v.mio, v.colore]);
   if (r.liberi != null && r.liberi > 0) out.push(["Liberi", r.liberi, SALVADANAI_LIBERI]);
+  const resto = pyRound2((r.fondo || 0) - (r.dal_fondo || 0));
+  if (resto > 0) out.push(["Fondo di emergenza", resto, SALVADANAI_FONDO]);
   return out;
 }

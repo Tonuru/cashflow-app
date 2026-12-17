@@ -26,9 +26,9 @@ export function dati() {
   const info = D.comuneInfo();
   const me = info ? D.meInComune() : D.profile().utente;
   const altra = info ? [info.persona_a, info.persona_b].find((p) => p && p !== me) || "" : "";
-  const rie = M.salvadanaiRiepilogo(tot, obiettiviStati("personal"), obiettiviStati("comune"), me, M.quotaMia(info, me), anno());
-  const conSaldo = conti.filter((c) => c.saldo != null);
-  const usati = ids.length && conSaldo.some((c) => ids.includes(c.id)) ? conSaldo.filter((c) => ids.includes(c.id)) : conSaldo;
+  const rie = M.salvadanaiRiepilogo(tot, obiettiviStati("personal"), obiettiviStati("comune"), me, M.quotaMia(info, me), anno(),
+    M.salvadanaiFondo(conti, ids));
+  const usati = M.salvadanaiUsati(conti, ids);
   return { conti, usati, rie, me, altra, errore };
 }
 
@@ -94,10 +94,12 @@ export function render(root, rerender) {
     h("div.mh-v.sv-tot", {}, r.totale != null ? M.fmtEur(r.totale) : "—"),
     h("div.sv-sub", {}, r.totale != null ? `${d.usati.map((c) => c.nome).join(", ")} · ${D.isMichele() ? "dal file Investimenti" : "dai saldi che hai scritto"}`
       : d.errore),
+    r.totale != null && r.fondo ? h("div.sv-sub", {}, `Liquidità ${M.fmtEur(r.liquidita)} · Fondo di emergenza ${M.fmtEur(r.fondo)} (non conta nei liberi)`) : null,
     h("div.sv-stack", {}, pezzi.map(([, v, col]) => h("i", { style: { width: `${tot > 0 ? v / tot * 100 : 0}%`, background: col } }))),
     h("div.row.between.sv-lib", {}, h("span", {}, "Liberi da spendere"),
       h("b", { style: { color: r.liberi != null && r.liberi < 0 ? "#FFC2CC" : "#9CFFD0" } }, r.liberi != null ? M.fmtEur(r.liberi) : "—")),
-    r.voci.length ? h("div.sv-sub", {}, `${M.fmtEur(r.messi)} nei salvadanai · nel ${r.anno} ne sono entrati ${M.fmtEur(r.anno_messi)}`) : null);
+    r.voci.length ? h("div.sv-sub", {}, `${M.fmtEur(r.messi)} nei salvadanai · nel ${r.anno} ne sono entrati ${M.fmtEur(r.anno_messi)}`) : null,
+    r.dal_fondo > 0 ? h("div.sv-sub.sv-avviso", {}, `⚠ ${M.fmtEur(r.dal_fondo)} dei salvadanai sono nel fondo di emergenza`) : null);
   const vuoto = spenti
     ? h("div.card.center", { "data-keep": "" }, h("p.muted", {}, "I salvadanai sono spenti. Si accendono dal PC: Impostazioni → Funzioni → Salvadanai."))
     : !r.voci.length ? h("div.card.center", { "data-keep": "" }, h("p.muted", {},
