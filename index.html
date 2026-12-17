@@ -1,23 +1,53 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#12161C">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Cashflow">
-<title>Cashflow</title>
+<meta name="theme-color" content="#12161C">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon-v2.png">
-<link rel="icon" href="icons/icon-192-v2.png">
-<link rel="stylesheet" href="style.css">
+<title>Cashflow si è spostato</title>
+<style>
+  html, body { margin: 0; background: #12161C; color: #F2F5F8; font-family: -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 440px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 48px) 24px 32px; }
+  h1 { font-size: 24px; margin: 0 0 12px; }
+  p { color: #C3CBD6; line-height: 1.5; font-size: 16px; }
+  a.btn { display: block; text-align: center; background: #4C8DFF; color: #fff; text-decoration: none; font-weight: 700;
+          padding: 14px; border-radius: 12px; margin: 24px 0; font-size: 17px; }
+  .warn { background: #3A2E14; color: #F5B83D; border-radius: 12px; padding: 12px 14px; display: none; }
+  code { color: #9CC2FF; word-break: break-all; }
+</style>
 </head>
 <body>
-<div id="app"><div class="boot">Cashflow…</div></div>
-<script type="module" src="js/app.js"></script>
+<main>
+  <h1>Cashflow si è spostato</h1>
+  <p>L'app adesso sta a questo indirizzo:<br><code>cashflow-app-1gp.pages.dev</code></p>
+  <p id="avviso" class="warn">In questo telefono ci sono ancora delle voci non mandate con la vecchia app. Non
+     cancellare questa app dalla Home: scrivi a Michele, così le recuperiamo prima.</p>
+  <a class="btn" id="vai" href="https://cashflow-app-1gp.pages.dev/">Apri la nuova app</a>
+  <p>Se usavi Cashflow dall'icona sulla Home: apri la nuova app, aggiungila alla Home (Condividi → Aggiungi alla
+     schermata Home) e collegala con «Inquadra il QR dal PC». Poi puoi togliere questa icona.</p>
+</main>
+<script>
+  // Voci rimaste nella coda della vecchia app (modo con il foglio Google): se ci sono, niente rimando automatico.
+  var coda = [];
+  try { coda = JSON.parse(localStorage.getItem("cf.queue") || "[]") || []; } catch (e) { coda = []; }
+  var NUOVA = "https://cashflow-app-1gp.pages.dev/";
+  if (Array.isArray(coda) && coda.length) {
+    document.getElementById("avviso").style.display = "block";
+  } else {
+    // si toglie la vecchia app salvata nel telefono (service worker e copia locale), poi si va all'indirizzo nuovo
+    var pulisci = [];
+    try { if (navigator.serviceWorker) pulisci.push(navigator.serviceWorker.getRegistrations().then(function (rr) {
+      return Promise.all(rr.map(function (r) { return r.unregister(); })); })); } catch (e) {}
+    try { if (window.caches) pulisci.push(caches.keys().then(function (kk) {
+      return Promise.all(kk.map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+    var via = function () { location.replace(NUOVA); };
+    Promise.all(pulisci).then(via, via);
+    setTimeout(via, 1500);
+  }
+</script>
 </body>
 </html>
